@@ -1,0 +1,641 @@
+import * as solid_js from 'solid-js';
+import { Accessor, JSX } from 'solid-js';
+
+/** The same [default, min, max, step?] notation used by sliders. */
+type DialPadAxis = [number, number, number, number?];
+type DialPadValue = {
+    x: number;
+    y: number;
+};
+type DialPadConfig = {
+    type: 'pad';
+    /** Defaults to [0, -1, 1, 0.01]. */
+    x?: DialPadAxis;
+    /** Positive Y points upward. Defaults to [0, -1, 1, 0.01]. */
+    y?: DialPadAxis;
+    labels?: {
+        x?: string;
+        y?: string;
+    };
+};
+
+type SpringConfig = {
+    type: 'spring';
+    stiffness?: number;
+    damping?: number;
+    mass?: number;
+    visualDuration?: number;
+    bounce?: number;
+};
+type EasingConfig = {
+    type: 'easing';
+    duration: number;
+    ease: [number, number, number, number];
+};
+type TransitionConfig = SpringConfig | EasingConfig;
+type ActionConfig = {
+    type: 'action';
+    label?: string;
+};
+type SelectConfig = {
+    type: 'select';
+    options: (string | {
+        value: string;
+        label: string;
+    })[];
+    default?: string;
+};
+type ColorConfig = {
+    type: 'color';
+    default?: string;
+};
+type ImageOption = string | {
+    value: string;
+    label: string;
+};
+type ImageConfig = {
+    type: 'image';
+    /** Image URLs, optionally paired with display labels. */
+    options?: ImageOption[];
+    /** Defaults to the first option, or an empty string for upload-only controls. */
+    default?: string;
+};
+type TextConfig = {
+    type: 'text';
+    default?: string;
+    placeholder?: string;
+};
+type DialValue = number | boolean | string | SpringConfig | EasingConfig | ActionConfig | SelectConfig | ColorConfig | ImageConfig | TextConfig | DialPadConfig | DialPadValue;
+type DialConfig = {
+    [key: string]: DialValue | [number, number, number, number?] | DialConfig;
+};
+type ResolvedValues<T extends DialConfig> = {
+    [K in keyof T]: T[K] extends [number, number, number, number?] ? number : T[K] extends SpringConfig ? TransitionConfig : T[K] extends EasingConfig ? TransitionConfig : T[K] extends SelectConfig ? string : T[K] extends ColorConfig | ImageConfig ? string : T[K] extends TextConfig ? string : T[K] extends DialPadConfig ? DialPadValue : T[K] extends DialConfig ? ResolvedValues<T[K]> : T[K];
+};
+type DialKitValueUpdates<T extends DialConfig> = {
+    [K in keyof T as K extends '_collapsed' ? never : K]?: T[K] extends [number, number, number, number?] ? number : T[K] extends SpringConfig | EasingConfig ? TransitionConfig : T[K] extends ActionConfig ? never : T[K] extends SelectConfig | ColorConfig | ImageConfig | TextConfig ? string : T[K] extends DialPadConfig ? DialPadValue : T[K] extends DialConfig ? DialKitValueUpdates<T[K]> : T[K];
+};
+type ShortcutMode = 'fine' | 'normal' | 'coarse';
+type ShortcutInteraction = 'scroll' | 'drag' | 'move' | 'scroll-only';
+type ShortcutConfig = {
+    key?: string;
+    modifier?: 'alt' | 'shift' | 'meta';
+    mode?: ShortcutMode;
+    interaction?: ShortcutInteraction;
+};
+type ControlMeta = {
+    type: 'slider' | 'toggle' | 'transition' | 'folder' | 'action' | 'select' | 'color' | 'image' | 'text' | 'pad';
+    path: string;
+    label: string;
+    min?: number;
+    max?: number;
+    step?: number;
+    children?: ControlMeta[];
+    defaultOpen?: boolean;
+    options?: (string | {
+        value: string;
+        label: string;
+    })[];
+    placeholder?: string;
+    pad?: DialPadConfig;
+    shortcut?: ShortcutConfig;
+};
+type PanelConfig = {
+    id: string;
+    name: string;
+    controls: ControlMeta[];
+    values: Record<string, DialValue>;
+    shortcuts: Record<string, ShortcutConfig>;
+    kind?: 'timeline';
+    /** Builds what Copy parameters copies, in place of the useDialKit instruction (the element inspector's CSS). */
+    copy?: (values: Record<string, DialValue>) => string;
+};
+type Listener = () => void;
+type ActionListener = (action: string) => void;
+type Preset = {
+    id: string;
+    name: string;
+    values: Record<string, DialValue>;
+};
+type DialKitPersistOptions = boolean | {
+    key?: string;
+    storage?: 'localStorage' | 'sessionStorage';
+    presets?: boolean;
+};
+type DialStorePanelOptions = {
+    defaultCollapsed?: boolean;
+    retainOnUnmount?: boolean;
+    persist?: DialKitPersistOptions;
+    kind?: 'timeline';
+    /** The id DialKit 2.1 generated for a panel without one. What 2.1 saved under it moves to the panel's key. */
+    legacyId?: string;
+    /** Builds what Copy parameters copies, in place of the useDialKit instruction. */
+    copy?: (values: Record<string, DialValue>) => string;
+};
+type TransitionMode = 'easing' | 'simple' | 'advanced';
+declare class DialStoreClass {
+    private panelOpenListeners;
+    private panelOpenStates;
+    private panels;
+    private controlsByPanel;
+    private panelsSnapshot;
+    private standardPanelsSnapshot;
+    private timelinePanelsSnapshot;
+    private listeners;
+    private globalListeners;
+    private snapshots;
+    private actionListeners;
+    private presets;
+    private activePreset;
+    private baseValues;
+    private baseNames;
+    private defaultValues;
+    private registrationCounts;
+    private retainedPanels;
+    private persistConfigs;
+    private configSignatures;
+    /** Storage keys holding data from a newer DialKit, which this one must not overwrite. */
+    private frozenStorageKeys;
+    private listeningToOtherTabs;
+    registerPanel(id: string, name: string, config: DialConfig, shortcuts?: Record<string, ShortcutConfig>, options?: DialStorePanelOptions): void;
+    /** Updates a registered panel. An unregistered id stays unregistered: a late
+     * update must not bring back a panel nothing is left to release. */
+    updatePanel(id: string, name: string, config: DialConfig, shortcuts?: Record<string, ShortcutConfig>, options?: DialStorePanelOptions): void;
+    unregisterPanel(id: string): void;
+    /** Undefined delegates the initial state to DialRoot.defaultOpen. */
+    getPanelOpen(panelId: string): boolean | undefined;
+    isPanelOpen(panelId: string): boolean;
+    togglePanelOpen(panelId: string): void;
+    /** Applies a host component's own default; no-op once the panel has state. */
+    initPanelOpen(panelId: string, open: boolean): void;
+    /** Observe open requests so a containing toolkit can reveal its requested panel. */
+    subscribePanelOpen(listener: (panelId: string, open: boolean) => void): () => void;
+    setPanelOpen(panelId: string, open: boolean): void;
+    updateValue(panelId: string, path: string, value: DialValue): void;
+    updateValues(panelId: string, updates: Record<string, DialValue>): void;
+    resetValues(panelId: string): void;
+    /** @deprecated The mode follows the value. Write the transition to change it. */
+    updateSpringMode(_panelId: string, _path: string, _mode: 'simple' | 'advanced'): void;
+    getSpringMode(panelId: string, path: string): 'simple' | 'advanced';
+    /** @deprecated The mode follows the value. Write the transition to change it. */
+    updateTransitionMode(_panelId: string, _path: string, _mode: TransitionMode): void;
+    getTransitionMode(panelId: string, path: string): TransitionMode;
+    getValue(panelId: string, path: string): DialValue | undefined;
+    getValues(panelId: string): Record<string, DialValue>;
+    getPanels(kind?: 'panel' | 'timeline'): PanelConfig[];
+    getPanel(id: string): PanelConfig | undefined;
+    subscribe(panelId: string, listener: Listener): () => void;
+    subscribeGlobal(listener: Listener): () => void;
+    subscribeActions(panelId: string, listener: ActionListener): () => void;
+    triggerAction(panelId: string, path: string): void;
+    saveNewPreset(panelId: string): string;
+    /** Edits made on the selected version go with the new one; the selected version keeps what it held. */
+    savePreset(panelId: string, name: string): string;
+    loadPreset(panelId: string, presetId: string): void;
+    deletePreset(panelId: string, presetId: string): void;
+    /** Rename a saved version. A null presetId renames the base version. */
+    renamePreset(panelId: string, presetId: string | null, name: string): void;
+    /** Where a panel's saved versions persist, if they do. */
+    getPresetStorage(panelId: string): {
+        key: string;
+        storage: 'localStorage' | 'sessionStorage';
+    } | null;
+    /** Display name of the base version (the values before any saved preset). */
+    getBaseName(panelId: string): string;
+    getPresets(panelId: string): Preset[];
+    getActivePresetId(panelId: string): string | null;
+    clearActivePreset(panelId: string): void;
+    /** Whether the visible values differ from what the selected version holds. */
+    hasEdits(panelId: string): boolean;
+    /** Make the current edits part of the selected version. Leaving a version does this too. */
+    keepEdits(panelId: string): void;
+    /** `modifier` is whatever is held; only a shortcut declaring exactly it matches. */
+    resolveShortcutTarget(key: string, modifier?: string): {
+        panelId: string;
+        path: string;
+        control: ControlMeta;
+    } | null;
+    resolveScrollOnlyTargets(): Array<{
+        panelId: string;
+        path: string;
+        control: ControlMeta;
+        shortcut: ShortcutConfig;
+    }>;
+    /** What the selected version holds. Edits stay in `panel.values` until the version is left,
+     * so saving them as a new version leaves this one as it was. */
+    private selectedVersionValues;
+    private writeEditsToVersion;
+    /** Publish a change: every mutation of panel, preset, or version state ends here,
+     * because subscribers learn about all of them from a new snapshot object. */
+    private commit;
+    private uniqueVersionName;
+    private warnShortcutConflicts;
+    /** Reports whether the panel moved to a different storage slot. Leaving `persist`
+     * out of the options keeps the current setting; passing it as undefined or false
+     * removes it, which is how a host drops the option. */
+    private configurePanelRetention;
+    private reconcileValues;
+    private reconcilePresets;
+    private normalizePersistConfig;
+    private loadPersistedPanel;
+    /** Moves what 2.1 saved under a generated id to the panel's key, so it loads once and can't come back stale later. */
+    private moveLegacyData;
+    private persistPanel;
+    private listenToOtherTabs;
+    /** Another tab saved this panel: show its state rather than overwrite it on our next write. */
+    private handleStorageEvent;
+    private adoptPersisted;
+    private getStorage;
+    private notify;
+    private notifyGlobal;
+    /** Compile controls, defaults, and the lookup index in one walk. */
+    private parseConfig;
+    private normalizePreservedValue;
+}
+declare const DialStore: DialStoreClass;
+
+interface CreateDialOptions {
+    id?: string;
+    defaultCollapsed?: boolean;
+    persist?: DialKitPersistOptions;
+    onAction?: (action: string) => void;
+    shortcuts?: Record<string, ShortcutConfig>;
+}
+interface DialKitController<T extends DialConfig> {
+    values: Accessor<ResolvedValues<T>>;
+    setValue: (path: string, value: DialValue) => void;
+    setValues: (values: DialKitValueUpdates<T>) => void;
+    resetValues: () => void;
+    setOpen: (open: boolean) => void;
+    getOpen: () => boolean | undefined;
+    getValues: () => ResolvedValues<T>;
+}
+declare function createDialKit<T extends DialConfig>(name: string | Accessor<string>, config: T, options?: CreateDialOptions): Accessor<ResolvedValues<T>>;
+declare function createDialKitController<T extends DialConfig>(name: string | Accessor<string>, config: T, options?: CreateDialOptions): DialKitController<T>;
+
+type TimelineClipLoop = 'off' | 'repeat';
+type TimelineStepValues = {
+    [key: string]: DialConfig[string] | undefined;
+};
+type TimelineStepConfig = {
+    duration?: number;
+    to?: TimelineStepValues;
+    transition?: TransitionConfig;
+};
+type TimelinePropStepConfig = {
+    duration?: number;
+    to?: number | string;
+    transition?: TransitionConfig;
+};
+type TimelinePropConfig = {
+    from?: number | string;
+    to?: number | string;
+    duration?: number;
+    /** Offset from the clip's `at` in seconds. */
+    delay?: number;
+    transition?: TransitionConfig;
+    steps?: TimelinePropStepConfig[];
+};
+type TimelineClipBase = {
+    at: number;
+    duration?: number;
+    transition?: TransitionConfig;
+    loop?: boolean | TimelineClipLoop;
+};
+type TimelineClipConfig = TimelineClipBase & ({
+    from?: DialConfig;
+    to?: DialConfig;
+    steps?: never;
+    props?: never;
+} | {
+    from?: DialConfig;
+    to?: never;
+    /** Sequential legs on one row — a segmented bar; boundaries retime legs. */
+    steps: TimelineStepConfig[];
+    props?: never;
+} | {
+    from?: never;
+    to?: never;
+    steps?: never;
+    /** Independent per-property tracks — mutually exclusive with from/to/steps. */
+    props: {
+        [prop: string]: TimelinePropConfig;
+    };
+});
+/** Nested keys group clips into a collapsible layer — purely presentational. */
+type TimelineGroupConfig = {
+    [key: string]: TimelineClipConfig;
+};
+type TimelineConfig = {
+    /** Total timeline length in seconds. Inferred from the last clip when omitted. */
+    duration?: number;
+} & {
+    [key: string]: TimelineClipConfig | TimelineGroupConfig | number | undefined;
+};
+/** CSS-friendly output for consumers not using Motion — spread into a style. */
+type TimelineClipCss = {
+    transitionDuration: string;
+    transitionTimingFunction: string;
+};
+type TimelineClipValues<C extends TimelineClipConfig = TimelineClipConfig> = {
+    at: number;
+    duration: number;
+    /** Effective code-defined loop mode. */
+    loop: TimelineClipLoop;
+    /** Playhead is at or past the clip start. */
+    started: boolean;
+    /** Playhead is inside the clip — for looping clips, inside any cycle. */
+    active: boolean;
+    /** Playhead is past the clip end (for looping clips, past the timeline end). */
+    done: boolean;
+    /**
+     * 0–1 position of the playhead within the clip — cycle progress (a
+     * sawtooth) for looping clips, sequence progress for steps clips.
+     */
+    progress: number;
+    /** Index of the leg under the playhead, for sequence clips. */
+    step: C['steps'] extends TimelineStepConfig[] ? number : undefined;
+    from: C['props'] extends Record<string, TimelinePropConfig> ? {
+        [K in keyof C['props']]: number | string;
+    } : C['from'] extends DialConfig ? ResolvedValues<C['from']> : undefined;
+    to: C['props'] extends Record<string, TimelinePropConfig> ? {
+        [K in keyof C['props']]: number | string;
+    } : C['steps'] extends TimelineStepConfig[] ? C['from'] extends DialConfig ? ResolvedValues<C['from']> : Record<string, number | string> : C['to'] extends DialConfig ? ResolvedValues<C['to']> : undefined;
+    /** `to` once the clip has started, `from` before — hand it to Motion's animate.
+     * For sequences this is the final merged state; for props clips, per-track
+     * endpoint records. */
+    animate: C['props'] extends Record<string, TimelinePropConfig> ? {
+        [K in keyof C['props']]: number | string;
+    } : C['steps'] extends TimelineStepConfig[] ? C['from'] extends DialConfig ? ResolvedValues<C['from']> : Record<string, number | string> | undefined : C['to'] extends DialConfig ? C['from'] extends DialConfig ? ResolvedValues<C['from']> | ResolvedValues<C['to']> : ResolvedValues<C['to']> | undefined : undefined;
+    /** The clip's editable curve — single-curve clips only. */
+    transition: C['props'] extends Record<string, TimelinePropConfig> ? undefined : C['steps'] extends TimelineStepConfig[] ? undefined : C extends {
+        transition: TransitionConfig;
+    } | {
+        from: DialConfig;
+    } | {
+        to: DialConfig;
+    } ? TransitionConfig : undefined;
+    /** Duration + timing-function for native CSS transitions — single-curve clips only. */
+    css: C['props'] extends Record<string, TimelinePropConfig> ? undefined : C['steps'] extends TimelineStepConfig[] ? undefined : C extends {
+        transition: TransitionConfig;
+    } | {
+        from: DialConfig;
+    } | {
+        to: DialConfig;
+    } ? TimelineClipCss : undefined;
+    /**
+     * Values interpolated through the clip's curves at the current playhead —
+     * bind to style for true scrubbing: the element is exactly at this point
+     * in time whether playing, paused, or scrubbing. Sequence clips report the
+     * merged state of all legs (declare every animated property in `from`);
+     * props clips report every track's value.
+     */
+    current: C['props'] extends Record<string, TimelinePropConfig> ? {
+        [K in keyof C['props']]: number | string;
+    } : C['steps'] extends TimelineStepConfig[] ? C['from'] extends DialConfig ? ResolvedValues<C['from']> : Record<string, number | string> : C['to'] extends DialConfig ? C['from'] extends DialConfig ? ResolvedValues<C['from']> | ResolvedValues<C['to']> : undefined : undefined;
+};
+type TimelineGroupValues<G extends TimelineGroupConfig> = {
+    [K in keyof G as G[K] extends TimelineClipConfig ? K : never]: TimelineClipValues<Extract<G[K], TimelineClipConfig>>;
+};
+type DialTimelineValues<T extends TimelineConfig> = {
+    time: number;
+    playing: boolean;
+    duration: number;
+    play: () => void;
+    pause: () => void;
+    replay: () => void;
+    seek: (time: number) => void;
+} & {
+    [K in keyof T as T[K] extends TimelineClipConfig ? K : never]: TimelineClipValues<Extract<T[K], TimelineClipConfig>>;
+} & {
+    [K in keyof T as T[K] extends TimelineClipConfig ? never : T[K] extends TimelineGroupConfig ? K : never]: TimelineGroupValues<Extract<T[K], TimelineGroupConfig>>;
+};
+
+interface DialTimelineOptions {
+    id?: string;
+    persist?: DialKitPersistOptions;
+    /** Start playing on mount. Defaults to true. */
+    autoplay?: boolean;
+    /**
+     * Loop when the playhead reaches the end. `true` restarts the whole
+     * timeline; `{ from }` wraps back to that time instead, so clips before it
+     * play once and looping clips keep cycling forever. Defaults to false.
+     */
+    loop?: boolean | {
+        from: number;
+    };
+}
+
+type CreateDialTimelineOptions = DialTimelineOptions;
+declare function createDialTimeline<T extends TimelineConfig>(name: string | Accessor<string>, config: T, options?: CreateDialTimelineOptions): Accessor<DialTimelineValues<T>>;
+
+/** How a panel shows its versions: captured thumbnails (default), or a menu. */
+type DialVersions = 'menu' | 'thumbnails';
+interface VersionGalleryProps {
+    panelId: string;
+    theme?: 'light' | 'dark' | 'system';
+}
+
+type DialPosition = 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left';
+type DialMode = 'popover' | 'inline';
+type DialTheme = 'light' | 'dark' | 'system';
+interface DialRootProps {
+    position?: DialPosition;
+    defaultOpen?: boolean;
+    mode?: DialMode;
+    theme?: DialTheme;
+    productionEnabled?: boolean;
+    /** How saved versions appear: captured thumbnails (default), or a menu. */
+    versions?: DialVersions;
+    onOpenChange?: (open: boolean) => void;
+}
+declare function DialRoot(props: DialRootProps): solid_js.JSX.Element;
+
+interface DialTimelineProps {
+    theme?: DialTheme;
+    defaultVisible?: boolean;
+    visible?: boolean;
+    onVisibilityChange?: (visible: boolean) => void;
+    defaultOpen?: boolean;
+    productionEnabled?: boolean;
+}
+declare function DialTimeline(props: DialTimelineProps): JSX.Element;
+
+interface SliderProps {
+    label: string;
+    value: number;
+    onChange: (value: number) => void;
+    min?: number;
+    max?: number;
+    step?: number;
+    unit?: string;
+    shortcut?: ShortcutConfig;
+    shortcutActive?: boolean;
+}
+declare function Slider(props: SliderProps): solid_js.JSX.Element;
+
+interface ToggleProps {
+    label: string;
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+    shortcut?: ShortcutConfig;
+    shortcutActive?: boolean;
+}
+declare function Toggle(props: ToggleProps): solid_js.JSX.Element;
+
+interface FolderProps {
+    title: string;
+    children: JSX.Element;
+    defaultOpen?: boolean;
+    open?: boolean;
+    onOpenChange?: (isOpen: boolean) => void;
+    /** @deprecated Use RootPanel instead; kept for backwards compatibility. */
+    isRoot?: boolean;
+    /** @deprecated Only meaningful with isRoot. */
+    inline?: boolean;
+    /** Optional panel actions that stay with the section title while scrolling. */
+    toolbar?: JSX.Element;
+    /** @deprecated Only meaningful with isRoot. */
+    panelHeightOffset?: number;
+}
+/** Collapsible section with animated height and rotating chevron. */
+declare function Folder(props: FolderProps): JSX.Element;
+
+interface RootPanelProps {
+    title: string;
+    children: JSX.Element;
+    defaultOpen?: boolean;
+    open?: boolean;
+    inline?: boolean;
+    onOpenChange?: (isOpen: boolean) => void;
+    toolbar?: JSX.Element;
+    panelHeightOffset?: number;
+}
+/**
+ * The top-level panel shell: header with panel icon and toolbar, and (in
+ * popover mode) the bubble-to-panel morph animation with drag-friendly
+ * collapsed state. Section folding lives in Folder.
+ */
+declare function RootPanel(props: RootPanelProps): JSX.Element;
+
+interface ButtonGroupProps {
+    buttons: Array<{
+        label: string;
+        onClick: () => void;
+    }>;
+}
+declare function ButtonGroup(props: ButtonGroupProps): solid_js.JSX.Element;
+
+interface SpringControlProps {
+    panelId: string;
+    path: string;
+    label: string;
+    spring: SpringConfig;
+    onChange: (spring: SpringConfig) => void;
+}
+declare function SpringControl(props: SpringControlProps): solid_js.JSX.Element;
+
+interface SpringVisualizationProps {
+    spring: SpringConfig;
+    isSimpleMode: boolean;
+}
+declare function SpringVisualization(props: SpringVisualizationProps): solid_js.JSX.Element;
+
+interface TransitionDurationControl {
+    value: number;
+    onChange: (value: number) => void;
+    min?: number;
+    max?: number;
+    step?: number;
+}
+interface TransitionControlProps {
+    panelId: string;
+    path: string;
+    label: string;
+    value: TransitionConfig;
+    onChange: (value: TransitionConfig) => void;
+    hideDuration?: boolean;
+    durationControl?: TransitionDurationControl;
+}
+declare function TransitionControl(props: TransitionControlProps): solid_js.JSX.Element;
+
+type BezierPoints = EasingConfig['ease'];
+
+interface EasingVisualizationProps {
+    easing: EasingConfig;
+    /** Enables pointer and keyboard editing of the two control points. */
+    onChange?: (ease: BezierPoints) => void;
+}
+
+declare function EasingVisualization(props: EasingVisualizationProps): solid_js.JSX.Element;
+
+interface TextControlProps {
+    label: string;
+    value: string;
+    onChange: (value: string) => void;
+    placeholder?: string;
+}
+declare function TextControl(props: TextControlProps): solid_js.JSX.Element;
+
+type SelectOption = string | {
+    value: string;
+    label: string;
+};
+interface SelectControlProps {
+    label: string;
+    value: string;
+    options: SelectOption[];
+    onChange: (value: string) => void;
+}
+declare function SelectControl(props: SelectControlProps): solid_js.JSX.Element;
+
+type ColorControlProps = {
+    label: string;
+    value: string;
+    onChange: (value: string) => void;
+};
+
+declare function ColorControl(props: ColorControlProps): solid_js.JSX.Element;
+
+type ImageControlProps = {
+    label: string;
+    value: string;
+    options?: ImageOption[];
+    onChange: (value: string) => void;
+};
+
+declare function ImageControl(props: ImageControlProps): solid_js.JSX.Element;
+
+type DialPadProps = Omit<DialPadConfig, 'type'> & {
+    label: string;
+    value: DialPadValue;
+    onChange: (value: DialPadValue) => void;
+};
+
+declare function DialPad(props: DialPadProps): solid_js.JSX.Element;
+
+interface PresetManagerProps {
+    panelId: string;
+    presets: Preset[];
+    activePresetId: string | null;
+    onAdd?: () => void;
+}
+declare function PresetManager(props: PresetManagerProps): solid_js.JSX.Element;
+
+/** Mounts the shared version gallery (see versions/gallery.ts). */
+declare function VersionGallery(props: VersionGalleryProps): solid_js.JSX.Element;
+
+interface ShortcutsMenuProps {
+    panelId: string;
+}
+declare function ShortcutsMenu(props: ShortcutsMenuProps): solid_js.JSX.Element;
+
+interface ControlRendererProps {
+    panelId: string;
+    controls: ControlMeta[];
+    values: Record<string, DialValue>;
+    transitionDuration?: TransitionDurationControl;
+}
+declare function ControlRenderer(props: ControlRendererProps): solid_js.JSX.Element;
+
+export { type ActionConfig, ButtonGroup, type ColorConfig, ColorControl, type ControlMeta, ControlRenderer, type CreateDialOptions, type CreateDialTimelineOptions, type DialConfig, type DialKitController, type DialKitPersistOptions, type DialKitValueUpdates, type DialMode, DialPad, type DialPadAxis, type DialPadConfig, type DialPadProps, type DialPadValue, type DialPosition, DialRoot, DialStore, type DialTheme, DialTimeline, type DialTimelineProps, type DialTimelineValues, type DialValue, type DialVersions, type EasingConfig, EasingVisualization, Folder, type ImageConfig, ImageControl, type ImageOption, type PanelConfig, type Preset, PresetManager, type ResolvedValues, RootPanel, type SelectConfig, SelectControl, type ShortcutConfig, ShortcutsMenu, Slider, type SpringConfig, SpringControl, SpringVisualization, type TextConfig, TextControl, type TimelineClipConfig, type TimelineClipCss, type TimelineClipLoop, type TimelineClipValues, type TimelineConfig, type TimelineGroupConfig, type TimelineGroupValues, type TimelinePropConfig, type TimelinePropStepConfig, type TimelineStepConfig, type TimelineStepValues, Toggle, type TransitionConfig, TransitionControl, VersionGallery, createDialKit, createDialKitController, createDialTimeline };

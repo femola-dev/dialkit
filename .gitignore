@@ -1,8 +1,7 @@
 # Dependencies
 node_modules/
 
-# Build output (regenerated on install)
-dist/
+# Build output: dist/ is committed in this fork so it installs from GitHub without a build (run `npm run build` before committing)
 .svelte-kit/
 *.tgz
 
