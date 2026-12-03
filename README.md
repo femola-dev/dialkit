@@ -251,7 +251,7 @@ Tune any element on the page, not just the values you wired into a panel. Add `i
 <DialRoot inspector />
 ```
 
-A select-element button joins the root's toolbar. Press it, then hover the page: the element under the pointer is outlined, with its tag, classes and size. Click to select it (or press Enter); ArrowUp and ArrowDown step to the parent and back; Escape stops.
+A select-element button joins the root's toolbar. Press it, then hover the page: the element under the pointer is outlined, with its tag, classes and size. Click to select it (or press Enter); ArrowUp and ArrowDown step to the parent and back. Picking stays on, so you can click another element to switch to it: the previous one is deselected and put back as it was. Escape, or the button again, stops picking and keeps the selected element's panel open.
 
 The selected element opens as an ordinary panel built from its computed styles:
 
@@ -261,7 +261,7 @@ The selected element opens as an ordinary panel built from its computed styles:
 - **Type** (elements with text): size, weight, line height and letter spacing
 - **Colour**: text, fill and border
 
-Dials style the element live, inline and only for the properties you change, so everything else keeps following your CSS. **Copy parameters** copies the changed CSS (each with the value it replaced), along with the element's selector, the React component that renders it and its text, ready to apply in the codebase. **Reset** puts the dials back, **Pick another** selects a different element, and **Close** removes the panel and restores the element exactly. One element is inspected at a time; picking another replaces it.
+Dials style the element live, inline and only for the properties you change, so everything else keeps following your CSS. **Copy parameters** copies the changed CSS (each with the value it replaced), along with the element's selector, the React component that renders it and its text, ready to apply in the codebase. **Reset** puts the dials back, **Pick another** selects a different element, and **Close** removes the panel and restores the element exactly. One element is inspected at a time; selecting another replaces it, so copy a panel's parameters before moving on if you want to keep its changes.
 
 For your own UI, the same actions are exported: `startPicking()`, `cancelPicking()`, `inspect(element)` and `closeInspector()`, with `InspectorStore` to follow whether picking is on.
 

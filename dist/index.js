@@ -6615,7 +6615,7 @@ function startPicking() {
     block(e);
     const target = e.target;
     const el = hovered && hovered !== target && hovered.contains(target) ? hovered : target;
-    stop();
+    trail.length = 0;
     inspect(el);
   };
   const key = (e) => {
@@ -6634,9 +6634,8 @@ function startPicking() {
       show(trail.pop());
     } else if (e.key === "Enter") {
       e.preventDefault();
-      const el = hovered;
-      stop();
-      inspect(el);
+      trail.length = 0;
+      inspect(hovered);
     }
   };
   const reflow = () => place(hoverBox, hovered, hovered ? segment(hovered) : "");

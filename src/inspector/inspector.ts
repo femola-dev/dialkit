@@ -1,7 +1,9 @@
 // The element inspector: pick any element on the page and tune it with DialKit's own controls.
 //
 // Picking draws an outline over whatever is under the pointer (its tag, classes and size beside it); a click selects it,
-// ArrowUp / ArrowDown walk to the parent and back, Escape stops. The selected element becomes an ordinary DialKit panel,
+// ArrowUp / ArrowDown walk to the parent and back. Picking stays on after a selection, so clicking another element
+// switches to it (the previous one is deselected and put back as it was); Escape, or the button, stops picking and
+// leaves the selected element's panel open. The selected element becomes an ordinary DialKit panel,
 // built from its computed styles: size, spacing, shape, type and colour, each as the control that suits it (sliders,
 // a select for weight, colour pickers). Moving a dial styles the element live, inline and only for the properties that
 // changed; closing the panel puts the element back exactly as it was. Copy parameters hands over the changed CSS with
@@ -272,7 +274,8 @@ export function startPicking() {
     // What was clicked, unless ArrowUp has stepped out to one of its parents: then that parent.
     const target = e.target as HTMLElement;
     const el = hovered && hovered !== target && hovered.contains(target) ? hovered : target;
-    stop();
+    // Picking stays on: the next click switches to another element, deselecting this one.
+    trail.length = 0;
     inspect(el);
   };
   const key = (e: KeyboardEvent) => {
@@ -283,7 +286,7 @@ export function startPicking() {
     } else if (e.key === 'ArrowDown' && trail.length) {
       e.preventDefault(); show(trail.pop()!);
     } else if (e.key === 'Enter') {
-      e.preventDefault(); const el = hovered; stop(); inspect(el);
+      e.preventDefault(); trail.length = 0; inspect(hovered);
     }
   };
   const reflow = () => place(hoverBox, hovered, hovered ? segment(hovered) : '');

@@ -3179,9 +3179,11 @@ span.dialkit-version-thumb-label {
 }
 
 /* ── Element inspector (src/inspector/inspector.ts) ── */
+/* While picking, the button wears a ring (white on the dark theme) so it's clear the next click selects an element. */
 .dialkit-inspect-toggle[data-active] {
   background: var(--dial-surface-active);
   color: var(--dial-text-root);
+  box-shadow: 0 0 0 1.5px var(--dial-text-root);
 }
 
 /* While picking, the whole page shows a crosshair; DialKit's own UI keeps its cursors. */
