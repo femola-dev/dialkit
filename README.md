@@ -261,7 +261,7 @@ The selected element opens as an ordinary panel built from its computed styles:
 - **Type** (elements with text): size, weight, line height and letter spacing
 - **Colour**: text, fill and border
 
-Dials style the element live, inline and only for the properties you change, so everything else keeps following your CSS. **Copy parameters** copies the changed CSS (each with the value it replaced), along with the element's selector, its nearest React components and its text, ready to apply in the codebase. **Reset** puts the dials back, **Pick another** selects a different element, and **Close** removes the panel and restores the element exactly. One element is inspected at a time; picking another replaces it.
+Dials style the element live, inline and only for the properties you change, so everything else keeps following your CSS. **Copy parameters** copies the changed CSS (each with the value it replaced), along with the element's selector, the React component that renders it and its text, ready to apply in the codebase. **Reset** puts the dials back, **Pick another** selects a different element, and **Close** removes the panel and restores the element exactly. One element is inspected at a time; picking another replaces it.
 
 For your own UI, the same actions are exported: `startPicking()`, `cancelPicking()`, `inspect(element)` and `closeInspector()`, with `InspectorStore` to follow whether picking is on.
 

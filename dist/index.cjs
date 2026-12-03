@@ -6462,19 +6462,15 @@ function segment(el) {
   const same2 = [...parent.children].filter((c) => c.tagName === el.tagName);
   return same2.length > 1 ? `${tag}:nth-of-type(${same2.indexOf(el) + 1})` : tag;
 }
-function reactComponents(el, limit = 3) {
+function reactComponent(el) {
   const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$"));
-  let fiber = key ? el[key] ?? null : null;
-  const names = [];
-  while (fiber && names.length < limit) {
+  for (let fiber = key ? el[key] ?? null : null; fiber; fiber = fiber.return ?? null) {
     const t = fiber.type;
-    if (t && typeof t !== "string") {
-      const name = t.displayName || t.name || t.render?.name || t.type?.name;
-      if (name && /^[A-Z]/.test(name) && !names.includes(name)) names.push(name);
-    }
-    fiber = fiber.return ?? null;
+    if (!t || typeof t === "string") continue;
+    const name = t.displayName || t.name || t.render?.name || t.type?.name;
+    if (name && /^[A-Z]/.test(name)) return name;
   }
-  return names;
+  return null;
 }
 function describeElement(el) {
   const path = [];
@@ -6483,7 +6479,7 @@ function describeElement(el) {
     if (n.id) break;
   }
   const text = (el.innerText || el.getAttribute("aria-label") || el.getAttribute("alt") || "").trim().replace(/\s+/g, " ");
-  return { label: segment(el), selector: path.join(" > "), components: reactComponents(el), text: text.length > 60 ? `${text.slice(0, 57)}\u2026` : text };
+  return { label: segment(el), selector: path.join(" > "), component: reactComponent(el), text: text.length > 60 ? `${text.slice(0, 57)}\u2026` : text };
 }
 var px = (v) => Number.isFinite(parseFloat(v)) ? Math.round(parseFloat(v) * 100) / 100 : 0;
 var slider = (v, min, max, step) => [Math.min(max, Math.max(min, v)), min, max, step];
@@ -6580,7 +6576,7 @@ function buildInspectCopy(info, props, initial, values) {
   const where = [
     `- Element: \`${info.label}\``,
     `- Selector: \`${info.selector}\``,
-    info.components.length ? `- React component: \`${info.components.join(" \u203A ")}\`` : "",
+    info.component ? `- React component: \`${info.component}\`` : "",
     info.text ? `- Text: "${info.text}"` : ""
   ].filter(Boolean).join("\n");
   if (!changes.length) return `No changes yet for this element (DialKit inspector):
@@ -6663,7 +6659,8 @@ function startPicking() {
   const click = (e) => {
     if (own(e.target)) return;
     block(e);
-    const el = hovered ?? e.target;
+    const target = e.target;
+    const el = hovered && hovered !== target && hovered.contains(target) ? hovered : target;
     stop();
     inspect(el);
   };
@@ -6723,6 +6720,7 @@ function inspect(el) {
   const panelId = `dialkit-inspect-${++nextId3}`;
   const saved = /* @__PURE__ */ new Map();
   for (const { css } of props.values()) saved.set(css, { value: el.style.getPropertyValue(css), priority: el.style.getPropertyPriority(css) });
+  const hadStyle = el.hasAttribute("style");
   let current2 = null;
   DialStore.registerPanel(panelId, `Inspect \xB7 ${info.label}`, config, void 0, {
     copy: (values) => buildInspectCopy(info, props, current2?.initial ?? {}, values)
@@ -6752,6 +6750,7 @@ function inspect(el) {
     props,
     initial,
     saved,
+    hadStyle,
     info,
     stop: () => {
       unsubscribe();
@@ -6775,6 +6774,7 @@ function closeInspector() {
     if (own.value) s.el.style.setProperty(css, own.value, own.priority);
     else s.el.style.removeProperty(css);
   }
+  if (!s.hadStyle && !s.el.getAttribute("style")) s.el.removeAttribute("style");
   DialStore.unregisterPanel(s.panelId);
   setState({ selected: null });
 }

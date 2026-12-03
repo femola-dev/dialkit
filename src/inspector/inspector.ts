@@ -19,10 +19,11 @@ type Session = {
   props: Map<string, Prop>;           // dial path → the CSS property it drives
   initial: Record<string, DialValue>; // dial path → the value it opened with
   saved: Map<string, { value: string; priority: string }>; // the element's own inline styles, to restore
+  hadStyle: boolean;                  // whether it had a style attribute at all
   info: ElementInfo;
   stop: () => void;
 };
-export type ElementInfo = { label: string; selector: string; components: string[]; text: string };
+export type ElementInfo = { label: string; selector: string; component: string | null; text: string };
 
 const LAYER = 'dialkit-inspect-layer';
 const OWN = '.dialkit-root, .dialkit-inspect-layer, .dialkit-dropdown, [data-dialkit-portal]';
@@ -43,21 +44,18 @@ function segment(el: Element): string {
   return same.length > 1 ? `${tag}:nth-of-type(${same.indexOf(el) + 1})` : tag;
 }
 
-/** The nearest React components above an element (dev builds keep their names on the fiber), innermost first. */
-function reactComponents(el: Element, limit = 3): string[] {
+/** The nearest React component above an element: the one that renders it (dev builds keep names on the fiber). Further
+ * up are only wrappers (providers, the framework's own), which don't help find the element's code. */
+function reactComponent(el: Element): string | null {
   const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
   type Fiber = { type?: unknown; return?: Fiber | null };
-  let fiber = key ? ((el as unknown as Record<string, Fiber>)[key] ?? null) : null;
-  const names: string[] = [];
-  while (fiber && names.length < limit) {
+  for (let fiber = key ? ((el as unknown as Record<string, Fiber>)[key] ?? null) : null; fiber; fiber = fiber.return ?? null) {
     const t = fiber.type as { displayName?: string; name?: string; render?: { name?: string }; type?: { name?: string } } | string | undefined;
-    if (t && typeof t !== 'string') {
-      const name = t.displayName || t.name || t.render?.name || t.type?.name;
-      if (name && /^[A-Z]/.test(name) && !names.includes(name)) names.push(name);
-    }
-    fiber = fiber.return ?? null;
+    if (!t || typeof t === 'string') continue;
+    const name = t.displayName || t.name || t.render?.name || t.type?.name;
+    if (name && /^[A-Z]/.test(name)) return name;
   }
-  return names;
+  return null;
 }
 
 export function describeElement(el: HTMLElement): ElementInfo {
@@ -67,7 +65,7 @@ export function describeElement(el: HTMLElement): ElementInfo {
     if (n.id) break;   // an id is unique: the path can start there
   }
   const text = (el.innerText || el.getAttribute('aria-label') || el.getAttribute('alt') || '').trim().replace(/\s+/g, ' ');
-  return { label: segment(el), selector: path.join(' > '), components: reactComponents(el), text: text.length > 60 ? `${text.slice(0, 57)}…` : text };
+  return { label: segment(el), selector: path.join(' > '), component: reactComponent(el), text: text.length > 60 ? `${text.slice(0, 57)}…` : text };
 }
 
 // ── Building the dials ──
@@ -178,7 +176,7 @@ export function buildInspectCopy(info: ElementInfo, props: Map<string, Prop>, in
   const where = [
     `- Element: \`${info.label}\``,
     `- Selector: \`${info.selector}\``,
-    info.components.length ? `- React component: \`${info.components.join(' › ')}\`` : '',
+    info.component ? `- React component: \`${info.component}\`` : '',
     info.text ? `- Text: "${info.text}"` : '',
   ].filter(Boolean).join('\n');
   if (!changes.length) return `No changes yet for this element (DialKit inspector):\n\n${where}`;
@@ -253,7 +251,9 @@ export function startPicking() {
   const click = (e: MouseEvent) => {
     if (own(e.target)) return;
     block(e);
-    const el = hovered ?? (e.target as HTMLElement);
+    // What was clicked, unless ArrowUp has stepped out to one of its parents: then that parent.
+    const target = e.target as HTMLElement;
+    const el = hovered && hovered !== target && hovered.contains(target) ? hovered : target;
     stop();
     inspect(el);
   };
@@ -302,6 +302,7 @@ export function inspect(el: HTMLElement) {
   const panelId = `dialkit-inspect-${++nextId}`;
   const saved = new Map<string, { value: string; priority: string }>();
   for (const { css } of props.values()) saved.set(css, { value: el.style.getPropertyValue(css), priority: el.style.getPropertyPriority(css) });
+  const hadStyle = el.hasAttribute('style');
 
   let current: Session | null = null;
   DialStore.registerPanel(panelId, `Inspect · ${info.label}`, config, undefined, {
@@ -324,7 +325,7 @@ export function inspect(el: HTMLElement) {
     else if (action === 'actions.pick') startPicking();
   });
   current = {
-    el, panelId, props, initial, saved, info,
+    el, panelId, props, initial, saved, hadStyle, info,
     stop: () => {
       unsubscribe(); unAction(); ro.disconnect();
       window.removeEventListener('scroll', follow, true);
@@ -347,6 +348,7 @@ export function closeInspector() {
     if (own.value) s.el.style.setProperty(css, own.value, own.priority);
     else s.el.style.removeProperty(css);
   }
+  if (!s.hadStyle && !s.el.getAttribute('style')) s.el.removeAttribute('style');
   DialStore.unregisterPanel(s.panelId);
   setState({ selected: null });
 }

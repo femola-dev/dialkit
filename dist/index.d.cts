@@ -301,7 +301,7 @@ declare function DialRoot({ productionEnabled, ...props }: DialRootProps): react
 type ElementInfo = {
     label: string;
     selector: string;
-    components: string[];
+    component: string | null;
     text: string;
 };
 declare function describeElement(el: HTMLElement): ElementInfo;
