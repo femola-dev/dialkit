@@ -6462,13 +6462,25 @@ function segment(el) {
   const same2 = [...parent.children].filter((c) => c.tagName === el.tagName);
   return same2.length > 1 ? `${tag}:nth-of-type(${same2.indexOf(el) + 1})` : tag;
 }
+var WRAPPER = /^(Motion(DOM)?Component|PresenceChild|PopChild|AnimatePresence|LayoutGroup|MotionConfig|LazyMotion|ForwardRef|Memo|Anonymous)$/;
+function componentName(f) {
+  if (typeof f.name === "string" && !f.type) return f.name;
+  const t = f.type;
+  if (!t || typeof t === "string") return null;
+  return t.displayName || t.name || t.render?.name || t.type?.name || null;
+}
+var useful = (name) => !!name && /^[A-Z]/.test(name) && !WRAPPER.test(name);
 function reactComponent(el) {
   const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$"));
-  for (let fiber = key ? el[key] ?? null : null; fiber; fiber = fiber.return ?? null) {
-    const t = fiber.type;
-    if (!t || typeof t === "string") continue;
-    const name = t.displayName || t.name || t.render?.name || t.type?.name;
-    if (name && /^[A-Z]/.test(name)) return name;
+  const fiber = key ? el[key] ?? null : null;
+  if (!fiber) return null;
+  for (let owner = fiber._debugOwner ?? null, hops = 0; owner && hops < 25; owner = owner._debugOwner ?? null, hops++) {
+    const name = componentName(owner);
+    if (useful(name)) return name;
+  }
+  for (let f = fiber; f; f = f.return ?? null) {
+    const name = componentName(f);
+    if (useful(name)) return name;
   }
   return null;
 }

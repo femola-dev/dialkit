@@ -44,16 +44,34 @@ function segment(el: Element): string {
   return same.length > 1 ? `${tag}:nth-of-type(${same.indexOf(el) + 1})` : tag;
 }
 
-/** The nearest React component above an element: the one that renders it (dev builds keep names on the fiber). Further
- * up are only wrappers (providers, the framework's own), which don't help find the element's code. */
+// Components that only wrap what they're given (Motion's motion.* elements and its presence helpers, React's forwardRef
+// and memo shells), never where the element's own code lives.
+const WRAPPER = /^(Motion(DOM)?Component|PresenceChild|PopChild|AnimatePresence|LayoutGroup|MotionConfig|LazyMotion|ForwardRef|Memo|Anonymous)$/;
+
+type Fiber = { type?: unknown; name?: string; return?: Fiber | null; _debugOwner?: Fiber | null };
+function componentName(f: Fiber): string | null {
+  // A server component's owner record carries just its name.
+  if (typeof f.name === 'string' && !f.type) return f.name;
+  const t = f.type as { displayName?: string; name?: string; render?: { name?: string }; type?: { name?: string } } | string | undefined;
+  if (!t || typeof t === 'string') return null;
+  return t.displayName || t.name || t.render?.name || t.type?.name || null;
+}
+const useful = (name: string | null): name is string => !!name && /^[A-Z]/.test(name) && !WRAPPER.test(name);
+
+/** The React component whose code renders the element. React's development build records on every element the component
+ * whose render created it (_debugOwner); following that past wrappers (a motion.header's MotionDOMComponent) reaches the
+ * component you'd open to change it. Without that record (production builds), the nearest named ancestor stands in. */
 function reactComponent(el: Element): string | null {
   const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
-  type Fiber = { type?: unknown; return?: Fiber | null };
-  for (let fiber = key ? ((el as unknown as Record<string, Fiber>)[key] ?? null) : null; fiber; fiber = fiber.return ?? null) {
-    const t = fiber.type as { displayName?: string; name?: string; render?: { name?: string }; type?: { name?: string } } | string | undefined;
-    if (!t || typeof t === 'string') continue;
-    const name = t.displayName || t.name || t.render?.name || t.type?.name;
-    if (name && /^[A-Z]/.test(name)) return name;
+  const fiber = key ? ((el as unknown as Record<string, Fiber>)[key] ?? null) : null;
+  if (!fiber) return null;
+  for (let owner = fiber._debugOwner ?? null, hops = 0; owner && hops < 25; owner = owner._debugOwner ?? null, hops++) {
+    const name = componentName(owner);
+    if (useful(name)) return name;
+  }
+  for (let f: Fiber | null = fiber; f; f = f.return ?? null) {
+    const name = componentName(f);
+    if (useful(name)) return name;
   }
   return null;
 }
