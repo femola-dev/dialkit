@@ -54,7 +54,8 @@ export function Panel({ panel, defaultOpen = true, inline = false, onOpenChange,
 
 
   const handleCopy = async () => {
-    if (!(await copyText(buildCopyInstruction('useDialKit', panel.name, values)))) return;
+    const text = panel.copy ? panel.copy(values) : buildCopyInstruction('useDialKit', panel.name, values);
+    if (!(await copyText(text))) return;
     setCopied(true);
     clearTimeout(copyTimeout.current);
     copyTimeout.current = setTimeout(() => setCopied(false), 1500);

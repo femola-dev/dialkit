@@ -129,6 +129,8 @@ export type PanelConfig = {
   values: Record<string, DialValue>;
   shortcuts: Record<string, ShortcutConfig>;
   kind?: 'timeline';
+  /** Builds what Copy parameters copies, in place of the useDialKit instruction (the element inspector's CSS). */
+  copy?: (values: Record<string, DialValue>) => string;
 };
 
 type Listener = () => void;
@@ -153,6 +155,8 @@ export type DialStorePanelOptions = {
   kind?: 'timeline';
   /** The id DialKit 2.1 generated for a panel without one. What 2.1 saved under it moves to the panel's key. */
   legacyId?: string;
+  /** Builds what Copy parameters copies, in place of the useDialKit instruction. */
+  copy?: (values: Record<string, DialValue>) => string;
 };
 
 type PersistConfig = {
@@ -537,7 +541,7 @@ class DialStoreClass {
     const previousBaseValues = moved?.baseValues ?? this.baseValues.get(id) ?? persisted?.baseValues ?? persisted?.values ?? {};
     const baseValues = this.reconcileValues(defaultValues, previousBaseValues, controlsByPath);
 
-    const panel: PanelConfig = { id, name, controls, values, shortcuts: shortcuts ?? {}, kind: options.kind };
+    const panel: PanelConfig = { id, name, controls, values, shortcuts: shortcuts ?? {}, kind: options.kind, copy: options.copy };
     this.panels.set(id, panel);
     this.controlsByPanel.set(panel, controlsByPath);
     this.snapshots.set(id, { ...values });
@@ -572,7 +576,7 @@ class DialStoreClass {
     const moved = this.configurePanelRetention(id, name, options) ? this.loadPersistedPanel(id) : null;
     const nextValues = this.reconcileValues(defaultValues, moved?.values ?? existing.values, controlsByPath);
 
-    const nextPanel: PanelConfig = { id, name, controls, values: nextValues, shortcuts: shortcuts ?? existing.shortcuts, kind: options.kind ?? existing.kind };
+    const nextPanel: PanelConfig = { id, name, controls, values: nextValues, shortcuts: shortcuts ?? existing.shortcuts, kind: options.kind ?? existing.kind, copy: options.copy ?? existing.copy };
     this.panels.set(id, nextPanel);
     this.controlsByPanel.set(nextPanel, controlsByPath);
     this.snapshots.set(id, { ...nextValues });

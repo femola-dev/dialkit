@@ -9,6 +9,7 @@ import { Panel } from './Panel';
 import type { DialVersions } from '../versions/gallery';
 import { ShortcutListener } from './ShortcutListener';
 import { TimelineToggleButton } from './Timeline/TimelineToggleButton';
+import { InspectorButton } from './InspectorButton';
 import { blockPanelDragClick, clampPanelOffset, getPanelCorner, getPanelDragHandle, getPanelDragOffset, getPanelDragStart, getPanelOriginX, getPanelOriginY, hasPanelDragMoved } from '../panel-drag';
 import { startPointerGesture, type StopGesture } from '../pointer-gesture';
 
@@ -26,6 +27,8 @@ interface DialRootProps {
   productionEnabled?: boolean;
   /** How saved versions appear: captured thumbnails (default), or a menu. */
   versions?: DialVersions;
+  /** Adds a toolbar button for picking any element on the page and tuning its styles with dials. */
+  inspector?: boolean;
   onOpenChange?: (open: boolean) => void;
 }
 
@@ -36,7 +39,7 @@ export function DialRoot({ productionEnabled = isDevDefault, ...props }: DialRoo
   return <DialRootContent {...props} />;
 }
 
-function DialRootContent({ position = 'top-right', defaultOpen = true, mode = 'popover', theme = 'system', versions = 'thumbnails', onOpenChange }: Omit<DialRootProps, 'productionEnabled'>) {
+function DialRootContent({ position = 'top-right', defaultOpen = true, mode = 'popover', theme = 'system', versions = 'thumbnails', inspector = false, onOpenChange }: Omit<DialRootProps, 'productionEnabled'>) {
   const [panels, setPanels] = useState<PanelConfig[]>([]);
   const [timelineCount, setTimelineCount] = useState(0);
   const [mounted, setMounted] = useState(false);
@@ -194,8 +197,8 @@ function DialRootContent({ position = 'top-right', defaultOpen = true, mode = 'p
     return null;
   }
 
-  // Don't render if no editing surfaces are registered.
-  if (panels.length === 0 && timelineCount === 0) {
+  // Don't render if no editing surfaces are registered (the inspector is one: it starts with no panel).
+  if (panels.length === 0 && timelineCount === 0 && !inspector) {
     return null;
   }
 
@@ -209,6 +212,7 @@ function DialRootContent({ position = 'top-right', defaultOpen = true, mode = 'p
   const originY = getPanelOriginY(activePosition, dragOffset);
   const hasMultiplePanels = panels.length > 1;
   const timelineToggle = timelineCount > 0 ? <TimelineToggleButton /> : null;
+  const tools = (timelineToggle || inspector) ? <>{timelineToggle}{inspector && <InspectorButton />}</> : null;
 
   const content = (
   <ShortcutListener>
@@ -233,9 +237,9 @@ function DialRootContent({ position = 'top-right', defaultOpen = true, mode = 'p
               isRoot={true}
               inline={inline}
               onOpenChange={setShellOpen}
-              toolbar={timelineToggle}
+              toolbar={tools}
             >
-              <div className="dialkit-timeline-toolkit-only">Timeline</div>
+              <div className="dialkit-timeline-toolkit-only">{timelineCount > 0 ? 'Timeline' : 'Select an element to tune it'}</div>
             </Folder>
           </div>
         ) : hasMultiplePanels ? (
@@ -247,7 +251,7 @@ function DialRootContent({ position = 'top-right', defaultOpen = true, mode = 'p
               isRoot={true}
               inline={inline}
               onOpenChange={setShellOpen}
-              toolbar={timelineToggle}
+              toolbar={tools}
             >
               {panels.map((panel) => (
                 <Panel
@@ -268,7 +272,7 @@ function DialRootContent({ position = 'top-right', defaultOpen = true, mode = 'p
               panel={panel}
               defaultOpen={inline || defaultOpen}
               inline={inline}
-              toolbarExtra={timelineToggle}
+              toolbarExtra={tools}
               versions={versions}
               theme={theme}
             />

@@ -3179,3 +3179,63 @@ span.dialkit-version-thumb-label {
   width: 14px;
   height: 14px;
 }
+
+/* ── Element inspector (src/inspector/inspector.ts) ── */
+.dialkit-inspect-toggle[data-active] {
+  background: var(--dial-surface-active);
+  color: var(--dial-text-root);
+}
+
+/* While picking, the whole page shows a crosshair; DialKit's own UI keeps its cursors. */
+html.dialkit-inspecting,
+html.dialkit-inspecting *:not(.dialkit-root *) {
+  cursor: crosshair !important;
+}
+
+/* The outlines sit above everything and never take a pointer event, so picking reads the page underneath. */
+.dialkit-inspect-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  pointer-events: none;
+}
+
+.dialkit-inspect-box {
+  position: fixed;
+  display: none;
+  box-sizing: border-box;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.dialkit-inspect-box[data-kind="hover"] {
+  outline: 1.5px solid #3b82f6;
+  outline-offset: -1px;
+  background: rgba(59, 130, 246, 0.08);
+}
+
+.dialkit-inspect-box[data-kind="selected"] {
+  outline: 1.5px dashed #3b82f6;
+  outline-offset: -1px;
+}
+
+.dialkit-inspect-tag {
+  position: absolute;
+  left: -1px;
+  bottom: 100%;
+  margin-bottom: 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #3b82f6;
+  color: #fff;
+  font: 500 11px/16px ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre;
+}
+
+/* No room above the element: tuck the label inside its top edge. */
+.dialkit-inspect-tag[data-below] {
+  bottom: auto;
+  top: 2px;
+  left: 2px;
+  margin: 0;
+}

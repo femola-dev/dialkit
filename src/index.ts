@@ -4,6 +4,11 @@ export type { DialKitController, UseDialOptions } from './hooks/useDialKit';
 
 // Root component (user mounts once)
 export { DialRoot } from './components/DialRoot';
+
+// Element inspector: pick any element and tune its styles with dials (DialRoot's `inspector` prop adds the button)
+export { startPicking, cancelPicking, togglePicking, inspect, closeInspector, describeElement, InspectorStore } from './inspector/inspector';
+export type { ElementInfo } from './inspector/inspector';
+export { InspectorButton } from './components/InspectorButton';
 export type { DialPosition, DialMode, DialTheme } from './components/DialRoot';
 export type { DialVersions } from './versions/gallery';
 

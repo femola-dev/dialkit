@@ -243,6 +243,28 @@ In vanilla, use `createDialRoot({ mode: "inline", target: container })`.
 
 Framework roots are hidden in production builds unless `productionEnabled` is set to `true`. Vanilla roots are enabled by default; set `productionEnabled: false` to hide them. This setting controls the editor UI, not the code consuming its values.
 
+## Element inspector (React)
+
+Tune any element on the page, not just the values you wired into a panel. Add `inspector` to the root:
+
+```tsx
+<DialRoot inspector />
+```
+
+A select-element button joins the root's toolbar. Press it, then hover the page: the element under the pointer is outlined, with its tag, classes and size. Click to select it (or press Enter); ArrowUp and ArrowDown step to the parent and back; Escape stops.
+
+The selected element opens as an ordinary panel built from its computed styles:
+
+- **Size**: width and height
+- **Spacing**: padding and margin per side, and gap on flex and grid containers
+- **Shape**: corner radius, border width and opacity
+- **Type** (elements with text): size, weight, line height and letter spacing
+- **Colour**: text, fill and border
+
+Dials style the element live, inline and only for the properties you change, so everything else keeps following your CSS. **Copy parameters** copies the changed CSS (each with the value it replaced), along with the element's selector, its nearest React components and its text, ready to apply in the codebase. **Reset** puts the dials back, **Pick another** selects a different element, and **Close** removes the panel and restores the element exactly. One element is inspected at a time; picking another replaces it.
+
+For your own UI, the same actions are exported: `startPicking()`, `cancelPicking()`, `inspect(element)` and `closeInspector()`, with `InspectorStore` to follow whether picking is on.
+
 ## Shortcuts
 
 Assign shortcuts to sliders and toggles through panel options:
