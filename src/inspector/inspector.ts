@@ -2,8 +2,8 @@
 //
 // Picking draws an outline over whatever is under the pointer (its tag, classes and size beside it); a click selects it,
 // ArrowUp / ArrowDown walk to the parent and back. Picking stays on after a selection, so clicking another element
-// switches to it (the previous one is deselected and put back as it was); Escape, or the button, stops picking and
-// leaves the selected element's panel open. The selected element becomes an ordinary DialKit panel,
+// switches to it (the previous one is deselected and put back as it was); the button stops picking and leaves the selected
+// element's panel open, and Escape deselects the element too, back to the default. The selected element becomes an ordinary DialKit panel,
 // built from its computed styles: size, spacing, shape, type and colour, each as the control that suits it (sliders,
 // a select for weight, colour pickers). Moving a dial styles the element live, inline and only for the properties that
 // changed; closing the panel puts the element back exactly as it was. Copy parameters hands over the changed CSS with
@@ -225,7 +225,26 @@ const listeners = new Set<() => void>();
 let state: State = { picking: false, selected: null };
 let session: Session | null = null;
 let stopPicking: (() => void) | null = null;
-const setState = (next: Partial<State>) => { state = { ...state, ...next }; listeners.forEach((l) => l()); };
+const setState = (next: Partial<State>) => {
+  state = { ...state, ...next };
+  listeners.forEach((l) => l());
+  syncEscape();
+};
+
+// Escape resets the inspector, whether an element is selected or picking is on: the element goes back as it was, picking
+// stops, and the root is back to its default. It only listens while there is something to reset, and yields to any
+// control (a dropdown, say) that has already handled the key.
+const onEscape = (e: KeyboardEvent) => {
+  if (e.key !== 'Escape' || e.defaultPrevented) return;
+  e.preventDefault();
+  closeInspector();
+  cancelPicking();
+};
+function syncEscape() {
+  if (typeof window === 'undefined') return;
+  if (state.picking || session) window.addEventListener('keydown', onEscape);
+  else window.removeEventListener('keydown', onEscape);
+}
 
 function layer() {
   let root = document.querySelector<HTMLElement>(`.${LAYER}`);
@@ -239,15 +258,29 @@ function layer() {
   return root;
 }
 
+// A ring always stays whole: it's held a couple of pixels inside the viewport, so an element that runs off the screen
+// gets a ring around the part that's visible, never one with a side cut off. Its corners follow the element's own
+// radius, unless it had to be held in, when they go square-ish.
+const EDGE = 2;
+
 function place(box: HTMLElement, el: Element | null, tag?: string) {
   if (!el) { box.style.display = 'none'; return; }
   const r = el.getBoundingClientRect();
-  Object.assign(box.style, { display: 'block', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+  const left = Math.max(r.left, EDGE);
+  const top = Math.max(r.top, EDGE);
+  const right = Math.min(r.right, innerWidth - EDGE);
+  const bottom = Math.min(r.bottom, innerHeight - EDGE);
+  if (right - left < 1 || bottom - top < 1) { box.style.display = 'none'; return; }
+  const held = left !== r.left || top !== r.top || right !== r.right || bottom !== r.bottom;
+  Object.assign(box.style, {
+    display: 'block', left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px`,
+    borderRadius: held ? '' : getComputedStyle(el).borderRadius,
+  });
   const label = box.querySelector<HTMLElement>('.dialkit-inspect-tag');
   if (label && tag !== undefined) {
     label.textContent = `${tag}  ${Math.round(r.width)} × ${Math.round(r.height)}`;
-    // Above the element, or inside its top edge when there's no room above it.
-    if (r.top < 28) label.dataset.below = ''; else delete label.dataset.below;
+    // Above the ring, or inside its top edge when there's no room above it.
+    if (top < 28) label.dataset.below = ''; else delete label.dataset.below;
   }
 }
 
@@ -283,7 +316,6 @@ export function startPicking() {
     inspect(el);
   };
   const key = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') { e.preventDefault(); stop(); return; }
     if (!hovered) return;
     if (e.key === 'ArrowUp' && hovered.parentElement && hovered.parentElement !== document.documentElement) {
       e.preventDefault(); trail.push(hovered); show(hovered.parentElement);
@@ -294,12 +326,16 @@ export function startPicking() {
     }
   };
   const reflow = () => place(hoverBox, hovered, hovered ? segment(hovered) : '');
+  // Every frame, so the ring stays on its element through transforms and animations, which scroll and resize don't cover.
+  let frame = 0;
+  const track = () => { reflow(); frame = requestAnimationFrame(track); };
 
   window.addEventListener('pointermove', move, true);
   for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup'] as const) window.addEventListener(t, block, true);
   window.addEventListener('click', click, true);
   window.addEventListener('keydown', key, true);
   window.addEventListener('scroll', reflow, true);
+  frame = requestAnimationFrame(track);
   document.documentElement.classList.add('dialkit-inspecting');
   function stop() {
     window.removeEventListener('pointermove', move, true);
@@ -307,6 +343,7 @@ export function startPicking() {
     window.removeEventListener('click', click, true);
     window.removeEventListener('keydown', key, true);
     window.removeEventListener('scroll', reflow, true);
+    cancelAnimationFrame(frame);
     document.documentElement.classList.remove('dialkit-inspecting');
     hoverBox.style.display = 'none';
     stopPicking = null;
@@ -342,6 +379,10 @@ export function inspect(el: HTMLElement) {
   window.addEventListener('scroll', follow, true);
   window.addEventListener('resize', follow);
   follow();
+  // Every frame, so the ring keeps to the element through transforms and animations.
+  let frame = 0;
+  const track = () => { follow(); frame = requestAnimationFrame(track); };
+  frame = requestAnimationFrame(track);
 
   const unsubscribe = DialStore.subscribe(panelId, () => { if (current) { apply(current); follow(); } });
   const unAction = DialStore.subscribeActions(panelId, (action) => {
@@ -353,6 +394,7 @@ export function inspect(el: HTMLElement) {
     el, panelId, props, initial, saved, hadStyle, info,
     stop: () => {
       unsubscribe(); unAction(); ro.disconnect();
+      cancelAnimationFrame(frame);
       window.removeEventListener('scroll', follow, true);
       window.removeEventListener('resize', follow);
       selectedBox.style.display = 'none';

@@ -3181,11 +3181,12 @@ span.dialkit-version-thumb-label {
 }
 
 /* ── Element inspector (src/inspector/inspector.ts) ── */
-/* While picking, the button wears a ring (white on the dark theme) so it's clear the next click selects an element. */
+/* While picking, the button wears a ring (white on the dark theme) so it's clear the next click selects an element. It's
+   inset: the toolbar clips anything drawn outside the button, which cut the ring off. */
 .dialkit-inspect-toggle[data-active] {
   background: var(--dial-surface-active);
   color: var(--dial-text-root);
-  box-shadow: 0 0 0 1.5px var(--dial-text-root);
+  box-shadow: inset 0 0 0 1.5px var(--dial-text-root);
 }
 
 /* While picking, the whole page shows a crosshair; DialKit's own UI keeps its cursors. */
@@ -3202,6 +3203,7 @@ html.dialkit-inspecting *:not(.dialkit-root *) {
   pointer-events: none;
 }
 
+/* The rings are drawn inside their box (border and inset shadow, not outline), so they're never clipped at the edges. */
 .dialkit-inspect-box {
   position: fixed;
   display: none;
@@ -3211,14 +3213,13 @@ html.dialkit-inspecting *:not(.dialkit-root *) {
 }
 
 .dialkit-inspect-box[data-kind="hover"] {
-  outline: 1.5px solid #3b82f6;
-  outline-offset: -1px;
+  border: 1.5px solid #3b82f6;
   background: rgba(59, 130, 246, 0.08);
 }
 
 .dialkit-inspect-box[data-kind="selected"] {
-  outline: 1.5px dashed #3b82f6;
-  outline-offset: -1px;
+  border: 2px solid #3b82f6;
+  box-shadow: 0 0 0 1px #fff;   /* a white halo keeps it readable over blue and dark areas */
 }
 
 .dialkit-inspect-tag {

@@ -6558,7 +6558,19 @@ var stopPicking = null;
 var setState = (next) => {
   state = { ...state, ...next };
   listeners.forEach((l) => l());
+  syncEscape();
 };
+var onEscape = (e) => {
+  if (e.key !== "Escape" || e.defaultPrevented) return;
+  e.preventDefault();
+  closeInspector();
+  cancelPicking();
+};
+function syncEscape() {
+  if (typeof window === "undefined") return;
+  if (state.picking || session) window.addEventListener("keydown", onEscape);
+  else window.removeEventListener("keydown", onEscape);
+}
 function layer2() {
   let root = document.querySelector(`.${LAYER}`);
   if (!root) {
@@ -6570,17 +6582,34 @@ function layer2() {
   }
   return root;
 }
+var EDGE = 2;
 function place(box, el, tag) {
   if (!el) {
     box.style.display = "none";
     return;
   }
   const r = el.getBoundingClientRect();
-  Object.assign(box.style, { display: "block", left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+  const left = Math.max(r.left, EDGE);
+  const top = Math.max(r.top, EDGE);
+  const right = Math.min(r.right, innerWidth - EDGE);
+  const bottom = Math.min(r.bottom, innerHeight - EDGE);
+  if (right - left < 1 || bottom - top < 1) {
+    box.style.display = "none";
+    return;
+  }
+  const held = left !== r.left || top !== r.top || right !== r.right || bottom !== r.bottom;
+  Object.assign(box.style, {
+    display: "block",
+    left: `${left}px`,
+    top: `${top}px`,
+    width: `${right - left}px`,
+    height: `${bottom - top}px`,
+    borderRadius: held ? "" : getComputedStyle(el).borderRadius
+  });
   const label = box.querySelector(".dialkit-inspect-tag");
   if (label && tag !== void 0) {
     label.textContent = `${tag}  ${Math.round(r.width)} \xD7 ${Math.round(r.height)}`;
-    if (r.top < 28) label.dataset.below = "";
+    if (top < 28) label.dataset.below = "";
     else delete label.dataset.below;
   }
 }
@@ -6621,11 +6650,6 @@ function startPicking() {
     inspect(el);
   };
   const key = (e) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      stop();
-      return;
-    }
     if (!hovered) return;
     if (e.key === "ArrowUp" && hovered.parentElement && hovered.parentElement !== document.documentElement) {
       e.preventDefault();
@@ -6641,11 +6665,17 @@ function startPicking() {
     }
   };
   const reflow = () => place(hoverBox, hovered, hovered ? segment(hovered) : "");
+  let frame = 0;
+  const track = () => {
+    reflow();
+    frame = requestAnimationFrame(track);
+  };
   window.addEventListener("pointermove", move, true);
   for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup"]) window.addEventListener(t, block, true);
   window.addEventListener("click", click, true);
   window.addEventListener("keydown", key, true);
   window.addEventListener("scroll", reflow, true);
+  frame = requestAnimationFrame(track);
   document.documentElement.classList.add("dialkit-inspecting");
   function stop() {
     window.removeEventListener("pointermove", move, true);
@@ -6653,6 +6683,7 @@ function startPicking() {
     window.removeEventListener("click", click, true);
     window.removeEventListener("keydown", key, true);
     window.removeEventListener("scroll", reflow, true);
+    cancelAnimationFrame(frame);
     document.documentElement.classList.remove("dialkit-inspecting");
     hoverBox.style.display = "none";
     stopPicking = null;
@@ -6688,6 +6719,12 @@ function inspect(el) {
   window.addEventListener("scroll", follow, true);
   window.addEventListener("resize", follow);
   follow();
+  let frame = 0;
+  const track = () => {
+    follow();
+    frame = requestAnimationFrame(track);
+  };
+  frame = requestAnimationFrame(track);
   const unsubscribe = DialStore.subscribe(panelId, () => {
     if (current2) {
       apply(current2);
@@ -6711,6 +6748,7 @@ function inspect(el) {
       unsubscribe();
       unAction();
       ro.disconnect();
+      cancelAnimationFrame(frame);
       window.removeEventListener("scroll", follow, true);
       window.removeEventListener("resize", follow);
       selectedBox.style.display = "none";
