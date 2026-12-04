@@ -3246,10 +3246,11 @@ html.dialkit-inspecting *:not(.dialkit-root *) {
   position: relative;
 }
 
+/* Inside the button's corner: the toolbar clips anything that reaches past the button's edge. */
 .dialkit-copy-badge {
   position: absolute;
-  top: -6px;
-  right: -6px;
+  top: 4px;
+  right: 4px;
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
