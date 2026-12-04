@@ -10,6 +10,7 @@ import type { DialVersions } from '../versions/gallery';
 import { ShortcutListener } from './ShortcutListener';
 import { TimelineToggleButton } from './Timeline/TimelineToggleButton';
 import { InspectorButton } from './InspectorButton';
+import { isInspectPanel } from '../inspector/inspector';
 import { blockPanelDragClick, clampPanelOffset, getPanelCorner, getPanelDragHandle, getPanelDragOffset, getPanelDragStart, getPanelOriginX, getPanelOriginY, hasPanelDragMoved } from '../panel-drag';
 import { startPointerGesture, type StopGesture } from '../pointer-gesture';
 
@@ -27,7 +28,10 @@ interface DialRootProps {
   productionEnabled?: boolean;
   /** How saved versions appear: captured thumbnails (default), or a menu. */
   versions?: DialVersions;
-  /** Adds a toolbar button for picking any element on the page and tuning its styles with dials. */
+  /**
+   * Shows only a button for picking any element on the page and tuning its styles with dials. Nothing else is drawn
+   * until an element is selected: the selected element's dials appear, and the app's own panels stay hidden.
+   */
   inspector?: boolean;
   onOpenChange?: (open: boolean) => void;
 }
@@ -58,15 +62,21 @@ function DialRootContent({ position = 'top-right', defaultOpen = true, mode = 'p
   // Subscribe to registered editing surfaces. Timeline-backed panels render
   // in DialTimeline, but their presence adds a visibility toggle here, as long
   // as a dock is mounted for that toggle to show and hide.
+  // In inspector mode the root shows only the selector and the selected element's panel: the app's own panels stay in
+  // the store (their values still flow) but aren't drawn until an element is selected.
   useEffect(() => {
     const syncTimelines = () => setTimelineCount(TimelineUiStore.hasDock() ? TimelineStore.getTimelines().length : 0);
+    const syncPanels = () => {
+      const all = DialStore.getPanels('panel');
+      if (!inspector) return setPanels(all);
+      const shown = all.filter((panel) => isInspectPanel(panel.id));
+      setPanels((prev) => (prev.length === shown.length && prev.every((panel, i) => panel === shown[i]) ? prev : shown));
+    };
     setMounted(true);
-    setPanels(DialStore.getPanels('panel'));
+    syncPanels();
     syncTimelines();
 
-    const unsubscribePanels = DialStore.subscribeGlobal(() => {
-      setPanels(DialStore.getPanels('panel'));
-    });
+    const unsubscribePanels = DialStore.subscribeGlobal(syncPanels);
     const unsubscribeTimelines = TimelineStore.subscribeGlobal(syncTimelines);
     const unsubscribeDock = TimelineUiStore.subscribe(syncTimelines);
 
@@ -75,7 +85,7 @@ function DialRootContent({ position = 'top-right', defaultOpen = true, mode = 'p
       unsubscribeTimelines();
       unsubscribeDock();
     };
-  }, []);
+  }, [inspector]);
 
   // The root's open state has one home per layout: a lone panel is its own root,
   // and everything else lives in the shell.

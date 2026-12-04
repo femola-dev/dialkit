@@ -6450,7 +6450,9 @@ var import_react26 = require("motion/react");
 // src/inspector/inspector.ts
 var LAYER = "dialkit-inspect-layer";
 var OWN = ".dialkit-root, .dialkit-inspect-layer, .dialkit-dropdown, [data-dialkit-portal]";
+var PANEL_PREFIX = "dialkit-inspect-";
 var nextId3 = 0;
+var isInspectPanel = (id) => id.startsWith(PANEL_PREFIX);
 var cssEscape = (s) => typeof CSS !== "undefined" && CSS.escape ? CSS.escape(s) : s.replace(/[^\w-]/g, "\\$&");
 function segment(el) {
   const tag = el.tagName.toLowerCase();
@@ -6728,7 +6730,7 @@ function inspect(el) {
   closeInspector();
   const { config, props } = buildInspectConfig(el);
   const info = describeElement(el);
-  const panelId = `dialkit-inspect-${++nextId3}`;
+  const panelId = `${PANEL_PREFIX}${++nextId3}`;
   const saved = /* @__PURE__ */ new Map();
   for (const { css } of props.values()) saved.set(css, { value: el.style.getPropertyValue(css), priority: el.style.getPropertyPriority(css) });
   const hadStyle = el.hasAttribute("style");
@@ -6848,12 +6850,16 @@ function DialRootContent({ position = "top-right", defaultOpen = true, mode = "p
   const stopDragRef = (0, import_react27.useRef)(null);
   (0, import_react27.useEffect)(() => {
     const syncTimelines = () => setTimelineCount(TimelineUiStore.hasDock() ? TimelineStore.getTimelines().length : 0);
+    const syncPanels = () => {
+      const all = DialStore.getPanels("panel");
+      if (!inspector) return setPanels(all);
+      const shown = all.filter((panel) => isInspectPanel(panel.id));
+      setPanels((prev) => prev.length === shown.length && prev.every((panel, i) => panel === shown[i]) ? prev : shown);
+    };
     setMounted(true);
-    setPanels(DialStore.getPanels("panel"));
+    syncPanels();
     syncTimelines();
-    const unsubscribePanels = DialStore.subscribeGlobal(() => {
-      setPanels(DialStore.getPanels("panel"));
-    });
+    const unsubscribePanels = DialStore.subscribeGlobal(syncPanels);
     const unsubscribeTimelines = TimelineStore.subscribeGlobal(syncTimelines);
     const unsubscribeDock = TimelineUiStore.subscribe(syncTimelines);
     return () => {
@@ -6861,7 +6867,7 @@ function DialRootContent({ position = "top-right", defaultOpen = true, mode = "p
       unsubscribeTimelines();
       unsubscribeDock();
     };
-  }, []);
+  }, [inspector]);
   const single = panels.length === 1 ? panels[0] : null;
   const singleId = single?.id;
   const subscribeSingle = (0, import_react27.useCallback)(

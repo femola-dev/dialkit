@@ -292,7 +292,10 @@ interface DialRootProps {
     productionEnabled?: boolean;
     /** How saved versions appear: captured thumbnails (default), or a menu. */
     versions?: DialVersions;
-    /** Adds a toolbar button for picking any element on the page and tuning its styles with dials. */
+    /**
+     * Shows only a button for picking any element on the page and tuning its styles with dials. Nothing else is drawn
+     * until an element is selected: the selected element's dials appear, and the app's own panels stay hidden.
+     */
     inspector?: boolean;
     onOpenChange?: (open: boolean) => void;
 }

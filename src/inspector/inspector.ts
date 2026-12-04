@@ -29,7 +29,11 @@ export type ElementInfo = { label: string; selector: string; component: string |
 
 const LAYER = 'dialkit-inspect-layer';
 const OWN = '.dialkit-root, .dialkit-inspect-layer, .dialkit-dropdown, [data-dialkit-portal]';
+const PANEL_PREFIX = 'dialkit-inspect-';
 let nextId = 0;
+
+/** Whether a registered panel is an inspector panel (one per selected element), as opposed to a panel the app registered. */
+export const isInspectPanel = (id: string) => id.startsWith(PANEL_PREFIX);
 
 // ── Describing an element ──
 
@@ -320,7 +324,7 @@ export function inspect(el: HTMLElement) {
   closeInspector();
   const { config, props } = buildInspectConfig(el);
   const info = describeElement(el);
-  const panelId = `dialkit-inspect-${++nextId}`;
+  const panelId = `${PANEL_PREFIX}${++nextId}`;
   const saved = new Map<string, { value: string; priority: string }>();
   for (const { css } of props.values()) saved.set(css, { value: el.style.getPropertyValue(css), priority: el.style.getPropertyPriority(css) });
   const hadStyle = el.hasAttribute('style');

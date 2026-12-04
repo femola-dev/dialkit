@@ -251,7 +251,7 @@ Tune any element on the page, not just the values you wired into a panel. Add `i
 <DialRoot inspector />
 ```
 
-A select-element button joins the root's toolbar. Press it, then hover the page: the element under the pointer is outlined, with its tag, classes and size. Click to select it (or press Enter); ArrowUp and ArrowDown step to the parent and back. Picking stays on, so you can click another element to switch to it: the previous one is deselected and put back as it was. Escape, or the button again, stops picking and keeps the selected element's panel open.
+With `inspector`, the root shows only a select-element button until an element is selected: the app's own panels are kept out of sight, so the element's dials are the only controls on screen. Press the button, then hover the page: the element under the pointer is outlined, with its tag, classes and size. Click to select it (or press Enter); ArrowUp and ArrowDown step to the parent and back. Picking stays on, so you can click another element to switch to it: the previous one is deselected and put back as it was. Escape, or the button again, stops picking and keeps the selected element's panel open.
 
 The selected element opens as an ordinary panel built from its computed styles:
 
