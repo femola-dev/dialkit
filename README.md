@@ -1,5 +1,7 @@
 # DialKit
 
+> This fork (github.com/femola-dev/dialkit) is published to npm as `dialkit-inspector`, because `dialkit` is taken. Wherever this README says `dialkit`, install and import `dialkit-inspector` instead; subpaths work the same way (`dialkit-inspector/vanilla`, `dialkit-inspector/solid`, and so on).
+
 Live controls for tuning interfaces. Adjust values, compare versions, and edit animation timing in your running app.
 
 Works with React, Solid, Svelte, Vue, and plain JavaScript. The vanilla adapter has no runtime dependencies.

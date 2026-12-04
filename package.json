@@ -1,5 +1,5 @@
 {
-  "name": "dialkit",
+  "name": "dialkit-inspector",
   "version": "2.2.1-inspector.1",
   "description": "Live controls for tuning interfaces in React, Solid, Svelte, Vue, and plain JavaScript",
   "type": "module",
@@ -143,6 +143,6 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/joshpuckett/dialkit.git"
+    "url": "git+https://github.com/femola-dev/dialkit.git"
   }
 }
