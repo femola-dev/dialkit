@@ -3240,3 +3240,46 @@ html.dialkit-inspecting *:not(.dialkit-root *) {
   left: 2px;
   margin: 0;
 }
+
+/* The number of changes held by the inspector, on the Copy button. Its ring matches the button's surroundings. */
+.dialkit-toolbar-add[data-badge] {
+  position: relative;
+}
+
+.dialkit-copy-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: #3b82f6;
+  color: #fff;
+  font: 600 10px/16px ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--dial-glass-bg);
+  pointer-events: none;
+}
+
+/* Discards every inspector change; quiet, so Copy stays the main action. */
+.dialkit-inspect-discard {
+  display: block;
+  width: calc(100% - 16px);
+  margin: 4px 8px 8px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dial-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.dialkit-inspect-discard:hover {
+  background: var(--dial-surface-hover);
+  color: var(--dial-text-primary);
+}

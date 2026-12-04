@@ -253,7 +253,7 @@ Tune any element on the page, not just the values you wired into a panel. Add `i
 <DialRoot inspector />
 ```
 
-With `inspector`, the root shows only a select-element button until an element is selected: the app's own panels are kept out of sight, so the element's dials are the only controls on screen. Press the button, then hover the page: the element under the pointer is outlined, with its tag, classes and size. Click to select it (or press Enter); ArrowUp and ArrowDown step to the parent and back. Picking stays on, so you can click another element to switch to it: the previous one is deselected and put back as it was. The button again stops picking and keeps the selected element's panel open. Escape does more: it deselects the element, puts it back as it was, stops picking, and returns the root to just the select-element button.
+With `inspector`, the root shows only a select-element button until an element is selected: the app's own panels are kept out of sight, so the element's dials are the only controls on screen. Press the button, then hover the page: the element under the pointer is outlined, with its tag, classes and size. Click to select it (or press Enter); ArrowUp and ArrowDown step to the parent and back. Picking stays on, so you can click another element to switch to it. Changes accumulate: every element you tune keeps its changes on the page, so you can change a heading, then a button, then a card, and send them all at once. The button again stops picking and keeps the selected element's panel open. Escape deselects the element (its changes stay), stops picking, and returns the root to just the select-element button.
 
 The selected element opens as an ordinary panel built from its computed styles:
 
@@ -263,9 +263,9 @@ The selected element opens as an ordinary panel built from its computed styles:
 - **Type** (elements with text): size, weight, line height and letter spacing
 - **Colour**: text, fill and border
 
-Dials style the element live, inline and only for the properties you change, so everything else keeps following your CSS. **Copy parameters** copies the changed CSS (each with the value it replaced), along with the element's selector, the React component that renders it and its text, ready to apply in the codebase. **Reset** puts the dials back, **Pick another** selects a different element, and **Close** removes the panel and restores the element exactly. One element is inspected at a time; selecting another replaces it, so copy a panel's parameters before moving on if you want to keep its changes.
+Dials style the element live, inline and only for the properties you change, so everything else keeps following your CSS. **Copy parameters** compiles every change, across all the elements, into one prompt: each element with its selector, React component and text, and the CSS it changed (each value with the value it replaced). Paste it to an agent and it can apply the whole batch in one go. Its badge counts the property changes so far. **Reset** puts this element's dials back, **Pick another** selects a different element, **Close** deselects the element (its changes stay), and **Discard all changes** puts every element back exactly as it was and clears the batch.
 
-For your own UI, the same actions are exported: `startPicking()`, `cancelPicking()`, `inspect(element)` and `closeInspector()`, with `InspectorStore` to follow whether picking is on.
+For your own UI, the same actions are exported: `startPicking()`, `cancelPicking()`, `inspect(element)`, `closeInspector()` (deselects, keeping changes), `discardInspectorChanges()` and `buildInspectCopy()` (the prompt), with `InspectorStore` to follow whether picking is on and how many changes there are.
 
 ## Shortcuts
 

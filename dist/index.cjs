@@ -44,9 +44,11 @@ __export(index_exports, {
   Toggle: () => Toggle,
   TransitionControl: () => TransitionControl,
   VersionGallery: () => VersionGallery,
+  buildInspectCopy: () => buildInspectCopy,
   cancelPicking: () => cancelPicking,
   closeInspector: () => closeInspector,
   describeElement: () => describeElement,
+  discardInspectorChanges: () => discardInspectorChanges,
   formatClock: () => formatClock,
   inspect: () => inspect,
   startPicking: () => startPicking,
@@ -3646,7 +3648,7 @@ function observeDropdownKeyboard(trigger, getPopup, close, kind = "select") {
     refresh();
     const observer = new MutationObserver(refresh);
     observer.observe(popup, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-active", "data-selected"] });
-    const restore = () => {
+    const restore2 = () => {
       leaving = true;
       trigger.focus({ preventScroll: true });
     };
@@ -3654,7 +3656,7 @@ function observeDropdownKeyboard(trigger, getPopup, close, kind = "select") {
       if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return;
       if (event.key === "Tab") {
         const next2 = adjacentTabStop(trigger, event.shiftKey);
-        restore();
+        restore2();
         close();
         if (next2) {
           event.preventDefault();
@@ -3666,7 +3668,7 @@ function observeDropdownKeyboard(trigger, getPopup, close, kind = "select") {
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        restore();
+        restore2();
         close();
         return;
       }
@@ -3703,7 +3705,7 @@ function observeDropdownKeyboard(trigger, getPopup, close, kind = "select") {
     };
     const click = (event) => {
       const target = event.target.closest(selector);
-      if (target && !target.classList.contains("dialkit-preset-delete")) restore();
+      if (target && !target.classList.contains("dialkit-preset-delete")) restore2();
     };
     const focusin = (event) => {
       const target = event.target;
@@ -6310,7 +6312,7 @@ function VersionGallery(props) {
 
 // src/components/Panel.tsx
 var import_jsx_runtime17 = require("react/jsx-runtime");
-function Panel({ panel, defaultOpen = true, inline = false, onOpenChange, variant = "root", toolbarExtra, versions = "thumbnails", theme }) {
+function Panel({ panel, defaultOpen = true, inline = false, onOpenChange, variant = "root", toolbarExtra, versions = "thumbnails", theme, copyBadge }) {
   const [copied, setCopied] = (0, import_react21.useState)(false);
   const copyTimeout = (0, import_react21.useRef)();
   (0, import_react21.useEffect)(() => () => clearTimeout(copyTimeout.current), []);
@@ -6364,6 +6366,7 @@ function Panel({ panel, defaultOpen = true, inline = false, onOpenChange, varian
       {
         className: "dialkit-toolbar-add dialkit-toolbar-primary",
         "data-wide": versions !== "menu" ? "true" : void 0,
+        "data-badge": copyBadge ? "true" : void 0,
         onClick: handleCopy,
         title: "Copy parameters",
         whileTap: { scale: versions !== "menu" ? 0.98 : 0.9 },
@@ -6403,7 +6406,8 @@ function Panel({ panel, defaultOpen = true, inline = false, onOpenChange, varian
             },
             "clipboard"
           ) }) }),
-          versions !== "menu" && /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { children: copied ? "Copied" : "Copy parameters" })
+          versions !== "menu" && /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { children: copied ? "Copied" : "Copy parameters" }),
+          copyBadge ? /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: "dialkit-copy-badge", "aria-label": `${copyBadge} changes`, children: copyBadge }) : null
         ]
       }
     ),
@@ -6566,38 +6570,54 @@ function buildInspectConfig(el) {
   add(colour, "colour.fill", "fill", "background-color", "color", { type: "color", default: cs.backgroundColor });
   if (border > 0) add(colour, "colour.border", "border", "border-color", "color", { type: "color", default: cs.borderTopColor });
   config.colour = colour;
-  config.actions = { _collapsed: false, pick: { type: "action", label: "Pick another" }, reset: { type: "action", label: "Reset" }, close: { type: "action", label: "Close" } };
+  config.actions = {
+    _collapsed: false,
+    pick: { type: "action", label: "Pick another" },
+    reset: { type: "action", label: "Reset" },
+    close: { type: "action", label: "Close" },
+    discard: { type: "action", label: "Discard all changes" }
+  };
   return { config, props };
 }
+var edits = /* @__PURE__ */ new Map();
+var session = null;
 var format = (v, unit) => unit === "px" ? `${v}px` : String(v);
 var same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-function apply(s) {
-  if (!s.el.isConnected) return;
-  const values = DialStore.getValues(s.panelId);
-  for (const [path, { css, unit }] of s.props) {
-    const v = values[path];
-    if (v === void 0 || same(v, s.initial[path])) {
-      const own = s.saved.get(css);
-      if (own?.value) s.el.style.setProperty(css, own.value, own.priority);
-      else s.el.style.removeProperty(css);
+var changesOf = (edit) => [...edit.props].filter(([path]) => edit.values[path] !== void 0 && !same(edit.values[path], edit.initial[path]));
+var changeCount = () => [...edits.values()].reduce((n, edit) => n + changesOf(edit).length, 0);
+function apply(edit) {
+  if (!edit.el.isConnected) return;
+  for (const [path, { css, unit }] of edit.props) {
+    const v = edit.values[path];
+    if (v === void 0 || same(v, edit.initial[path])) {
+      const own = edit.saved.get(css);
+      if (own?.value) edit.el.style.setProperty(css, own.value, own.priority);
+      else edit.el.style.removeProperty(css);
     } else {
-      s.el.style.setProperty(css, format(v, unit), "important");
+      edit.el.style.setProperty(css, format(v, unit), "important");
     }
   }
 }
-function buildInspectCopy(info, props, initial, values) {
-  const changes = [...props].filter(([path]) => values[path] !== void 0 && !same(values[path], initial[path]));
-  const where = [
-    `- Element: \`${info.label}\``,
-    `- Selector: \`${info.selector}\``,
-    info.component ? `- React component: \`${info.component}\`` : "",
-    info.text ? `- Text: "${info.text}"` : ""
-  ].filter(Boolean).join("\n");
-  if (!changes.length) return `No changes yet for this element (DialKit inspector):
-
-${where}`;
-  const css = changes.map(([path, { css: css2, unit }]) => `  ${css2}: ${format(values[path], unit)}; /* was ${format(initial[path], unit)} */`).join("\n");
-  return `Update the styles of this element, picked and tuned with DialKit's inspector:
+function restore(edit) {
+  for (const [css, own] of edit.saved) {
+    if (own.value) edit.el.style.setProperty(css, own.value, own.priority);
+    else edit.el.style.removeProperty(css);
+  }
+  if (!edit.hadStyle && !edit.el.getAttribute("style")) edit.el.removeAttribute("style");
+}
+function buildInspectCopy() {
+  const changed = [...edits.values()].map((edit) => ({ edit, changes: changesOf(edit) })).filter(({ changes }) => changes.length);
+  if (!changed.length) return "No changes yet (DialKit inspector).";
+  const sections = changed.map(({ edit, changes }, i) => {
+    const { info } = edit;
+    const where = [
+      `- Element: \`${info.label}\``,
+      `- Selector: \`${info.selector}\``,
+      info.component ? `- React component: \`${info.component}\`` : "",
+      info.text ? `- Text: "${info.text}"` : ""
+    ].filter(Boolean).join("\n");
+    const css = changes.map(([path, { css: css2, unit }]) => `  ${css2}: ${format(edit.values[path], unit)}; /* was ${format(edit.initial[path], unit)} */`).join("\n");
+    return `### ${i + 1}. ${info.label}
 
 ${where}
 
@@ -6605,16 +6625,20 @@ ${where}
 ${info.label} {
 ${css}
 }
-\`\`\`
+\`\`\``;
+  });
+  const intro = changed.length === 1 ? "Update the styles of this element, picked and tuned with DialKit's inspector:" : `Update the styles of these ${changed.length} elements, picked and tuned with DialKit's inspector. Apply all of them in one pass:`;
+  return `${intro}
 
-Make these the element's styles in the codebase (its stylesheet or component, wherever these properties are set now), not inline styles. Keep everything else about the element as it is.`;
+${sections.join("\n\n")}
+
+Make these the elements' styles in the codebase (their stylesheets or components, wherever these properties are set now), not inline styles. Keep everything else about them as it is.`;
 }
 var listeners = /* @__PURE__ */ new Set();
-var state = { picking: false, selected: null };
-var session = null;
+var state = { picking: false, selected: null, changes: 0 };
 var stopPicking = null;
 var setState = (next) => {
-  state = { ...state, ...next };
+  state = { ...state, ...next, changes: changeCount() };
   listeners.forEach((l) => l());
   syncEscape();
 };
@@ -6758,50 +6782,54 @@ function togglePicking() {
   else startPicking();
 }
 function inspect(el) {
+  if (session?.el === el) return;
   closeInspector();
-  const { config, props } = buildInspectConfig(el);
-  const info = describeElement(el);
+  let edit = edits.get(el);
+  const fresh = !edit;
+  if (!edit) {
+    const { config, props } = buildInspectConfig(el);
+    const saved = /* @__PURE__ */ new Map();
+    for (const { css } of props.values()) saved.set(css, { value: el.style.getPropertyValue(css), priority: el.style.getPropertyPriority(css) });
+    edit = { el, info: describeElement(el), config, props, initial: {}, values: {}, saved, hadStyle: el.hasAttribute("style") };
+    edits.set(el, edit);
+  }
+  const current2 = edit;
   const panelId = `${PANEL_PREFIX}${++nextId3}`;
-  const saved = /* @__PURE__ */ new Map();
-  for (const { css } of props.values()) saved.set(css, { value: el.style.getPropertyValue(css), priority: el.style.getPropertyPriority(css) });
-  const hadStyle = el.hasAttribute("style");
-  let current2 = null;
-  DialStore.registerPanel(panelId, `Inspect \xB7 ${info.label}`, config, void 0, {
-    copy: (values) => buildInspectCopy(info, props, current2?.initial ?? {}, values)
+  DialStore.registerPanel(panelId, `Inspect \xB7 ${current2.info.label}`, current2.config, void 0, {
+    copy: () => buildInspectCopy()
   });
-  const initial = { ...DialStore.getValues(panelId) };
+  if (fresh) current2.initial = { ...DialStore.getValues(panelId) };
+  else DialStore.updateValues(panelId, current2.values);
+  current2.values = { ...DialStore.getValues(panelId) };
   const selectedBox = layer2().querySelector('[data-kind="selected"]');
   const follow = () => place(selectedBox, el.isConnected ? el : null);
   const ro = new ResizeObserver(follow);
   ro.observe(el);
   window.addEventListener("scroll", follow, true);
   window.addEventListener("resize", follow);
-  follow();
   let frame = 0;
   const track = () => {
     follow();
     frame = requestAnimationFrame(track);
   };
   frame = requestAnimationFrame(track);
+  follow();
   const unsubscribe = DialStore.subscribe(panelId, () => {
-    if (current2) {
-      apply(current2);
-      follow();
-    }
+    current2.values = { ...DialStore.getValues(panelId) };
+    apply(current2);
+    follow();
+    setState({});
   });
   const unAction = DialStore.subscribeActions(panelId, (action) => {
     if (action === "actions.close") closeInspector();
     else if (action === "actions.reset") DialStore.resetValues(panelId);
     else if (action === "actions.pick") startPicking();
+    else if (action === "actions.discard") discardInspectorChanges();
   });
-  current2 = {
+  session = {
     el,
     panelId,
-    props,
-    initial,
-    saved,
-    hadStyle,
-    info,
+    edit: current2,
     stop: () => {
       unsubscribe();
       unAction();
@@ -6810,23 +6838,28 @@ function inspect(el) {
       window.removeEventListener("scroll", follow, true);
       window.removeEventListener("resize", follow);
       selectedBox.style.display = "none";
+      DialStore.unregisterPanel(panelId);
     }
   };
-  session = current2;
+  apply(current2);
   DialStore.setPanelOpen(panelId, true);
-  setState({ selected: info });
+  setState({ selected: current2.info });
 }
 function closeInspector() {
   const s = session;
   if (!s) return;
   session = null;
   s.stop();
-  for (const [css, own] of s.saved) {
-    if (own.value) s.el.style.setProperty(css, own.value, own.priority);
-    else s.el.style.removeProperty(css);
+  if (!changesOf(s.edit).length) {
+    restore(s.edit);
+    edits.delete(s.el);
   }
-  if (!s.hadStyle && !s.el.getAttribute("style")) s.el.removeAttribute("style");
-  DialStore.unregisterPanel(s.panelId);
+  setState({ selected: null });
+}
+function discardInspectorChanges() {
+  closeInspector();
+  for (const edit of edits.values()) restore(edit);
+  edits.clear();
   setState({ selected: null });
 }
 var InspectorStore = {
@@ -6865,6 +6898,64 @@ function InspectorButton() {
     }
   );
 }
+function useInspectorChanges() {
+  const subscribe = (0, import_react25.useCallback)((listener) => InspectorStore.subscribe(listener), []);
+  const getChanges = (0, import_react25.useCallback)(() => InspectorStore.getState().changes, []);
+  return (0, import_react25.useSyncExternalStore)(subscribe, getChanges, () => 0);
+}
+function InspectorCopyButton({ badge, wide = true }) {
+  const [copied, setCopied] = (0, import_react25.useState)(false);
+  const copyTimeout = (0, import_react25.useRef)();
+  (0, import_react25.useEffect)(() => () => clearTimeout(copyTimeout.current), []);
+  const handleCopy = async () => {
+    if (!await copyText(buildInspectCopy())) return;
+    setCopied(true);
+    clearTimeout(copyTimeout.current);
+    copyTimeout.current = setTimeout(() => setCopied(false), 1500);
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(
+    import_react26.motion.button,
+    {
+      className: "dialkit-toolbar-add dialkit-toolbar-primary",
+      "data-wide": wide ? "true" : void 0,
+      "data-badge": badge ? "true" : void 0,
+      onClick: handleCopy,
+      onPointerDown: (e) => e.stopPropagation(),
+      title: "Copy parameters",
+      whileTap: { scale: wide ? 0.98 : 0.9 },
+      transition: { type: "spring", visualDuration: 0.15, bounce: 0.3 },
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { style: { position: "relative", width: 16, height: 16 }, children: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
+          "svg",
+          {
+            viewBox: "0 0 24 24",
+            fill: "none",
+            stroke: "currentColor",
+            strokeWidth: "2",
+            strokeLinecap: "round",
+            strokeLinejoin: "round",
+            style: { position: "absolute", inset: 0, width: 16, height: 16, color: "inherit" },
+            "aria-hidden": "true",
+            children: copied ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("path", { d: ICON_CHECK }) : /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(import_jsx_runtime19.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("path", { d: ICON_CLIPBOARD_PLAIN.board }),
+              /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("path", { d: ICON_CLIPBOARD_PLAIN.body })
+            ] })
+          }
+        ) }),
+        wide && /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { children: copied ? "Copied" : "Copy parameters" }),
+        badge ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dialkit-copy-badge", "aria-label": `${badge} changes`, children: badge }) : null
+      ]
+    }
+  );
+}
+function InspectorDiscardButton({ count }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("button", { className: "dialkit-inspect-discard", onClick: () => discardInspectorChanges(), children: [
+    "Discard ",
+    count,
+    " ",
+    count === 1 ? "change" : "changes"
+  ] });
+}
 
 // src/components/DialRoot.tsx
 var import_jsx_runtime20 = require("react/jsx-runtime");
@@ -6876,6 +6967,7 @@ function DialRoot({ productionEnabled = isDevDefault, ...props }) {
 function DialRootContent({ position = "top-right", defaultOpen = true, mode = "popover", theme = "system", versions = "thumbnails", inspector = false, onOpenChange }) {
   const [panels, setPanels] = (0, import_react27.useState)([]);
   const [timelineCount, setTimelineCount] = (0, import_react27.useState)(0);
+  const changes = useInspectorChanges();
   const [mounted, setMounted] = (0, import_react27.useState)(false);
   const inline = mode === "inline";
   const [shellOpen, setShellOpen] = (0, import_react27.useState)(inline || defaultOpen);
@@ -7035,7 +7127,7 @@ function DialRootContent({ position = "top-right", defaultOpen = true, mode = "p
       "data-multiple": hasMultiplePanels ? "true" : void 0,
       style: dragStyle,
       onPointerDown: !inline ? handlePointerDown : void 0,
-      children: panels.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { className: "dialkit-panel-wrapper", children: /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+      children: panels.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { className: "dialkit-panel-wrapper", children: /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)(
         Folder,
         {
           title: "DialKit",
@@ -7044,8 +7136,14 @@ function DialRootContent({ position = "top-right", defaultOpen = true, mode = "p
           isRoot: true,
           inline,
           onOpenChange: setShellOpen,
-          toolbar: tools,
-          children: /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { className: "dialkit-timeline-toolkit-only", children: timelineCount > 0 ? "Timeline" : "Select an element to tune it" })
+          toolbar: inspector && changes > 0 ? /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)(import_jsx_runtime20.Fragment, { children: [
+            tools,
+            /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(InspectorCopyButton, { badge: changes })
+          ] }) : tools,
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { className: "dialkit-timeline-toolkit-only", children: timelineCount > 0 ? "Timeline" : "Select an element to tune it" }),
+            inspector && changes > 0 && /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(InspectorDiscardButton, { count: changes })
+          ]
         }
       ) }) : hasMultiplePanels ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { className: "dialkit-panel-wrapper", children: /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
         Folder,
@@ -7077,7 +7175,8 @@ function DialRootContent({ position = "top-right", defaultOpen = true, mode = "p
           inline,
           toolbarExtra: tools,
           versions,
-          theme
+          theme,
+          copyBadge: inspector ? changes : void 0
         },
         panel.id
       ))
@@ -9621,9 +9720,11 @@ function ShortcutsMenu({ panelId }) {
   Toggle,
   TransitionControl,
   VersionGallery,
+  buildInspectCopy,
   cancelPicking,
   closeInspector,
   describeElement,
+  discardInspectorChanges,
   formatClock,
   inspect,
   startPicking,

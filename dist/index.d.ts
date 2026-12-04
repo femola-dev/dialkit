@@ -308,18 +308,23 @@ type ElementInfo = {
     text: string;
 };
 declare function describeElement(el: HTMLElement): ElementInfo;
+/** One prompt for every change this session has made, for a person or an agent to apply in the codebase. */
+declare function buildInspectCopy(): string;
 type State = {
     picking: boolean;
     selected: ElementInfo | null;
+    changes: number;
 };
 /** Start picking: the next click on the page selects an element. */
 declare function startPicking(): void;
 declare function cancelPicking(): void;
 declare function togglePicking(): void;
-/** Open (or replace) the inspector panel for an element. */
+/** Select an element to tune. The element you were on keeps its changes; one you changed before comes back with them. */
 declare function inspect(el: HTMLElement): void;
-/** Close the inspector panel and put the element back exactly as it was. */
+/** Deselect the element: its panel closes, and it keeps the changes it has. One with no changes goes back and is forgotten. */
 declare function closeInspector(): void;
+/** Put every changed element back exactly as it was, and clear the batch. */
+declare function discardInspectorChanges(): void;
 declare const InspectorStore: {
     getState: () => State;
     subscribe(listener: () => void): () => void;
@@ -735,4 +740,4 @@ interface ShortcutsMenuProps {
 }
 declare function ShortcutsMenu({ panelId }: ShortcutsMenuProps): react_jsx_runtime.JSX.Element | null;
 
-export { type ActionConfig, ButtonGroup, type ColorConfig, ColorControl, type ControlMeta, ControlRenderer, type DialConfig, type DialKitController, type DialKitPersistOptions, type DialKitValueUpdates, type DialMode, DialPad, type DialPadAxis, type DialPadConfig, type DialPadProps, type DialPadValue, type DialPosition, DialRoot, DialStore, type DialTheme, DialTimeline, type DialTimelineProps, type DialTimelineValues, type DialValue, type DialVersions, type EasingConfig, EasingVisualization, type ElementInfo, Folder, type ImageConfig, ImageControl, type ImageOption, InspectorButton, InspectorStore, type PanelConfig, type Preset, PresetManager, type ResolvedValues, type SelectConfig, SelectControl, type ShortcutConfig, type ShortcutInteraction, type ShortcutMode, ShortcutsMenu, Slider, type SpringConfig, SpringControl, SpringVisualization, type TextConfig, TextControl, type TimelineClipConfig, type TimelineClipCss, type TimelineClipLoop, type TimelineClipMeta, type TimelineClipTrackMeta, type TimelineClipValues, type TimelineConfig, type TimelineGroupConfig, type TimelineGroupValues, type TimelineMeta, type TimelinePropConfig, type TimelinePropStepConfig, type TimelineStepConfig, type TimelineStepValues, TimelineStore, type TimelineTransport, Toggle, type TransitionConfig, TransitionControl, type UseDialOptions, type UseDialTimelineOptions, VersionGallery, cancelPicking, closeInspector, describeElement, formatClock, inspect, startPicking, togglePicking, useDialKit, useDialKitController, useDialTimeline };
+export { type ActionConfig, ButtonGroup, type ColorConfig, ColorControl, type ControlMeta, ControlRenderer, type DialConfig, type DialKitController, type DialKitPersistOptions, type DialKitValueUpdates, type DialMode, DialPad, type DialPadAxis, type DialPadConfig, type DialPadProps, type DialPadValue, type DialPosition, DialRoot, DialStore, type DialTheme, DialTimeline, type DialTimelineProps, type DialTimelineValues, type DialValue, type DialVersions, type EasingConfig, EasingVisualization, type ElementInfo, Folder, type ImageConfig, ImageControl, type ImageOption, InspectorButton, InspectorStore, type PanelConfig, type Preset, PresetManager, type ResolvedValues, type SelectConfig, SelectControl, type ShortcutConfig, type ShortcutInteraction, type ShortcutMode, ShortcutsMenu, Slider, type SpringConfig, SpringControl, SpringVisualization, type TextConfig, TextControl, type TimelineClipConfig, type TimelineClipCss, type TimelineClipLoop, type TimelineClipMeta, type TimelineClipTrackMeta, type TimelineClipValues, type TimelineConfig, type TimelineGroupConfig, type TimelineGroupValues, type TimelineMeta, type TimelinePropConfig, type TimelinePropStepConfig, type TimelineStepConfig, type TimelineStepValues, TimelineStore, type TimelineTransport, Toggle, type TransitionConfig, TransitionControl, type UseDialOptions, type UseDialTimelineOptions, VersionGallery, buildInspectCopy, cancelPicking, closeInspector, describeElement, discardInspectorChanges, formatClock, inspect, startPicking, togglePicking, useDialKit, useDialKitController, useDialTimeline };

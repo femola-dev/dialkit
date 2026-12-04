@@ -9,7 +9,7 @@ import { Panel } from './Panel';
 import type { DialVersions } from '../versions/gallery';
 import { ShortcutListener } from './ShortcutListener';
 import { TimelineToggleButton } from './Timeline/TimelineToggleButton';
-import { InspectorButton } from './InspectorButton';
+import { InspectorButton, InspectorCopyButton, InspectorDiscardButton, useInspectorChanges } from './InspectorButton';
 import { isInspectPanel } from '../inspector/inspector';
 import { blockPanelDragClick, clampPanelOffset, getPanelCorner, getPanelDragHandle, getPanelDragOffset, getPanelDragStart, getPanelOriginX, getPanelOriginY, hasPanelDragMoved } from '../panel-drag';
 import { startPointerGesture, type StopGesture } from '../pointer-gesture';
@@ -46,6 +46,7 @@ export function DialRoot({ productionEnabled = isDevDefault, ...props }: DialRoo
 function DialRootContent({ position = 'top-right', defaultOpen = true, mode = 'popover', theme = 'system', versions = 'thumbnails', inspector = false, onOpenChange }: Omit<DialRootProps, 'productionEnabled'>) {
   const [panels, setPanels] = useState<PanelConfig[]>([]);
   const [timelineCount, setTimelineCount] = useState(0);
+  const changes = useInspectorChanges();
   const [mounted, setMounted] = useState(false);
   const inline = mode === 'inline';
   const [shellOpen, setShellOpen] = useState(inline || defaultOpen);
@@ -247,9 +248,10 @@ function DialRootContent({ position = 'top-right', defaultOpen = true, mode = 'p
               isRoot={true}
               inline={inline}
               onOpenChange={setShellOpen}
-              toolbar={tools}
+              toolbar={inspector && changes > 0 ? <>{tools}<InspectorCopyButton badge={changes} /></> : tools}
             >
               <div className="dialkit-timeline-toolkit-only">{timelineCount > 0 ? 'Timeline' : 'Select an element to tune it'}</div>
+              {inspector && changes > 0 && <InspectorDiscardButton count={changes} />}
             </Folder>
           </div>
         ) : hasMultiplePanels ? (
@@ -285,6 +287,7 @@ function DialRootContent({ position = 'top-right', defaultOpen = true, mode = 'p
               toolbarExtra={tools}
               versions={versions}
               theme={theme}
+              copyBadge={inspector ? changes : undefined}
             />
           ))
         )}

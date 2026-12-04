@@ -2,12 +2,12 @@
 //
 // Picking draws an outline over whatever is under the pointer (its tag, classes and size beside it); a click selects it,
 // ArrowUp / ArrowDown walk to the parent and back. Picking stays on after a selection, so clicking another element
-// switches to it (the previous one is deselected and put back as it was); the button stops picking and leaves the selected
-// element's panel open, and Escape deselects the element too, back to the default. The selected element becomes an ordinary DialKit panel,
-// built from its computed styles: size, spacing, shape, type and colour, each as the control that suits it (sliders,
-// a select for weight, colour pickers). Moving a dial styles the element live, inline and only for the properties that
-// changed; closing the panel puts the element back exactly as it was. Copy parameters hands over the changed CSS with
-// enough context (selector, React component, text) for a person or an agent to find the element in the codebase.
+// switches to it. The selected element becomes an ordinary DialKit panel, built from its computed styles: size, spacing,
+// shape, type and colour, each as the control that suits it (sliders, a select for weight, colour pickers). Moving a dial
+// styles the element live, inline and only for the properties that changed. Changes accumulate across elements: each
+// one you tune stays on the page until it's discarded, and Copy parameters hands over every change as one prompt, with
+// enough context (selector, React component, text) for a person or an agent to find each element in the codebase.
+// Escape deselects the element (its changes stay); the button stops picking; Discard all changes puts everything back.
 //
 // Framework-neutral: it talks to the DOM and DialStore only, so every binding can offer it.
 import { DialStore } from '../store/DialStore';
@@ -15,16 +15,6 @@ import type { DialConfig, DialValue } from '../store/DialStore';
 
 type Unit = 'px' | 'unitless' | 'color' | 'keyword';
 type Prop = { css: string; unit: Unit };
-type Session = {
-  el: HTMLElement;
-  panelId: string;
-  props: Map<string, Prop>;           // dial path → the CSS property it drives
-  initial: Record<string, DialValue>; // dial path → the value it opened with
-  saved: Map<string, { value: string; priority: string }>; // the element's own inline styles, to restore
-  hadStyle: boolean;                  // whether it had a style attribute at all
-  info: ElementInfo;
-  stop: () => void;
-};
 export type ElementInfo = { label: string; selector: string; component: string | null; text: string };
 
 const LAYER = 'dialkit-inspect-layer';
@@ -170,70 +160,105 @@ export function buildInspectConfig(el: HTMLElement): { config: DialConfig; props
   if (border > 0) add(colour, 'colour.border', 'border', 'border-color', 'color', { type: 'color', default: cs.borderTopColor });
   config.colour = colour;
 
-  config.actions = { _collapsed: false, pick: { type: 'action', label: 'Pick another' }, reset: { type: 'action', label: 'Reset' }, close: { type: 'action', label: 'Close' } } as DialConfig;
+  config.actions = {
+    _collapsed: false,
+    pick: { type: 'action', label: 'Pick another' },
+    reset: { type: 'action', label: 'Reset' },
+    close: { type: 'action', label: 'Close' },
+    discard: { type: 'action', label: 'Discard all changes' },
+  } as DialConfig;
   return { config, props };
 }
+
+// ── Edits: every element changed in this session, kept until it's discarded ──
+
+type Edit = {
+  el: HTMLElement;
+  info: ElementInfo;                    // who it is, as it was when first picked
+  config: DialConfig;                   // its dials, built from the styles it had before any change
+  props: Map<string, Prop>;             // dial path → the CSS property it drives
+  initial: Record<string, DialValue>;   // dial path → the value it started with
+  values: Record<string, DialValue>;    // dial path → the value now
+  saved: Map<string, { value: string; priority: string }>; // the element's own inline styles, to restore
+  hadStyle: boolean;                    // whether it had a style attribute at all
+};
+type Session = { el: HTMLElement; panelId: string; edit: Edit; stop: () => void };  // the element whose dials are open
+
+const edits = new Map<HTMLElement, Edit>();   // in the order they were first changed
+let session: Session | null = null;
 
 // ── Applying and copying ──
 
 const format = (v: DialValue, unit: Unit) => (unit === 'px' ? `${v}px` : String(v));
 const same = (a: DialValue | undefined, b: DialValue | undefined) => JSON.stringify(a) === JSON.stringify(b);
 
-function apply(s: Session) {
-  if (!s.el.isConnected) return;
-  const values = DialStore.getValues(s.panelId);
-  for (const [path, { css, unit }] of s.props) {
-    const v = values[path];
-    if (v === undefined || same(v, s.initial[path])) {
-      // Back to where it started: the element's own inline style (if any) again.
-      const own = s.saved.get(css);
-      if (own?.value) s.el.style.setProperty(css, own.value, own.priority);
-      else s.el.style.removeProperty(css);
+/** The dials of an element that differ from where it started. */
+const changesOf = (edit: Edit) =>
+  [...edit.props].filter(([path]) => edit.values[path] !== undefined && !same(edit.values[path], edit.initial[path]));
+
+/** Changed properties across every element: what the Copy button's badge counts. */
+const changeCount = () => [...edits.values()].reduce((n, edit) => n + changesOf(edit).length, 0);
+
+/** Write an element's changes inline (only the properties that changed); an unchanged one gets its own styles back. */
+function apply(edit: Edit) {
+  if (!edit.el.isConnected) return;
+  for (const [path, { css, unit }] of edit.props) {
+    const v = edit.values[path];
+    if (v === undefined || same(v, edit.initial[path])) {
+      const own = edit.saved.get(css);
+      if (own?.value) edit.el.style.setProperty(css, own.value, own.priority);
+      else edit.el.style.removeProperty(css);
     } else {
-      s.el.style.setProperty(css, format(v, unit), 'important');
+      edit.el.style.setProperty(css, format(v, unit), 'important');
     }
   }
 }
 
-export function buildInspectCopy(info: ElementInfo, props: Map<string, Prop>, initial: Record<string, DialValue>, values: Record<string, DialValue>): string {
-  const changes = [...props].filter(([path]) => values[path] !== undefined && !same(values[path], initial[path]));
-  const where = [
-    `- Element: \`${info.label}\``,
-    `- Selector: \`${info.selector}\``,
-    info.component ? `- React component: \`${info.component}\`` : '',
-    info.text ? `- Text: "${info.text}"` : '',
-  ].filter(Boolean).join('\n');
-  if (!changes.length) return `No changes yet for this element (DialKit inspector):\n\n${where}`;
-  const css = changes.map(([path, { css, unit }]) => `  ${css}: ${format(values[path], unit)}; /* was ${format(initial[path], unit)} */`).join('\n');
-  return `Update the styles of this element, picked and tuned with DialKit's inspector:
-
-${where}
-
-\`\`\`css
-${info.label} {
-${css}
+/** Put an element back exactly as it was before any change. */
+function restore(edit: Edit) {
+  for (const [css, own] of edit.saved) {
+    if (own.value) edit.el.style.setProperty(css, own.value, own.priority);
+    else edit.el.style.removeProperty(css);
+  }
+  if (!edit.hadStyle && !edit.el.getAttribute('style')) edit.el.removeAttribute('style');
 }
-\`\`\`
 
-Make these the element's styles in the codebase (its stylesheet or component, wherever these properties are set now), not inline styles. Keep everything else about the element as it is.`;
+/** One prompt for every change this session has made, for a person or an agent to apply in the codebase. */
+export function buildInspectCopy(): string {
+  const changed = [...edits.values()].map((edit) => ({ edit, changes: changesOf(edit) })).filter(({ changes }) => changes.length);
+  if (!changed.length) return 'No changes yet (DialKit inspector).';
+  const sections = changed.map(({ edit, changes }, i) => {
+    const { info } = edit;
+    const where = [
+      `- Element: \`${info.label}\``,
+      `- Selector: \`${info.selector}\``,
+      info.component ? `- React component: \`${info.component}\`` : '',
+      info.text ? `- Text: "${info.text}"` : '',
+    ].filter(Boolean).join('\n');
+    const css = changes.map(([path, { css, unit }]) => `  ${css}: ${format(edit.values[path], unit)}; /* was ${format(edit.initial[path], unit)} */`).join('\n');
+    return `### ${i + 1}. ${info.label}\n\n${where}\n\n\`\`\`css\n${info.label} {\n${css}\n}\n\`\`\``;
+  });
+  const intro = changed.length === 1
+    ? "Update the styles of this element, picked and tuned with DialKit's inspector:"
+    : `Update the styles of these ${changed.length} elements, picked and tuned with DialKit's inspector. Apply all of them in one pass:`;
+  return `${intro}\n\n${sections.join('\n\n')}\n\nMake these the elements' styles in the codebase (their stylesheets or components, wherever these properties are set now), not inline styles. Keep everything else about them as it is.`;
 }
 
 // ── The picker ──
 
-type State = { picking: boolean; selected: ElementInfo | null };
+type State = { picking: boolean; selected: ElementInfo | null; changes: number };
 const listeners = new Set<() => void>();
-let state: State = { picking: false, selected: null };
-let session: Session | null = null;
+let state: State = { picking: false, selected: null, changes: 0 };
 let stopPicking: (() => void) | null = null;
-const setState = (next: Partial<State>) => {
-  state = { ...state, ...next };
+const setState = (next: Partial<Omit<State, 'changes'>>) => {
+  state = { ...state, ...next, changes: changeCount() };
   listeners.forEach((l) => l());
   syncEscape();
 };
 
-// Escape resets the inspector, whether an element is selected or picking is on: the element goes back as it was, picking
-// stops, and the root is back to its default. It only listens while there is something to reset, and yields to any
-// control (a dropdown, say) that has already handled the key.
+// Escape deselects the element and stops picking, so the root is back to its default. Changes stay on the page and in
+// the copy. It only listens while there is something to deselect, and yields to any control (a dropdown, say) that has
+// already handled the key.
 const onEscape = (e: KeyboardEvent) => {
   if (e.key !== 'Escape' || e.defaultPrevented) return;
   e.preventDefault();
@@ -356,21 +381,28 @@ export function startPicking() {
 export function cancelPicking() { stopPicking?.(); }
 export function togglePicking() { if (state.picking) cancelPicking(); else startPicking(); }
 
-/** Open (or replace) the inspector panel for an element. */
+/** Select an element to tune. The element you were on keeps its changes; one you changed before comes back with them. */
 export function inspect(el: HTMLElement) {
+  if (session?.el === el) return;
   closeInspector();
-  const { config, props } = buildInspectConfig(el);
-  const info = describeElement(el);
-  const panelId = `${PANEL_PREFIX}${++nextId}`;
-  const saved = new Map<string, { value: string; priority: string }>();
-  for (const { css } of props.values()) saved.set(css, { value: el.style.getPropertyValue(css), priority: el.style.getPropertyPriority(css) });
-  const hadStyle = el.hasAttribute('style');
 
-  let current: Session | null = null;
-  DialStore.registerPanel(panelId, `Inspect · ${info.label}`, config, undefined, {
-    copy: (values) => buildInspectCopy(info, props, current?.initial ?? {}, values),
+  let edit = edits.get(el);
+  const fresh = !edit;
+  if (!edit) {
+    const { config, props } = buildInspectConfig(el);
+    const saved = new Map<string, { value: string; priority: string }>();
+    for (const { css } of props.values()) saved.set(css, { value: el.style.getPropertyValue(css), priority: el.style.getPropertyPriority(css) });
+    edit = { el, info: describeElement(el), config, props, initial: {}, values: {}, saved, hadStyle: el.hasAttribute('style') };
+    edits.set(el, edit);
+  }
+  const current = edit;
+  const panelId = `${PANEL_PREFIX}${++nextId}`;
+  DialStore.registerPanel(panelId, `Inspect · ${current.info.label}`, current.config, undefined, {
+    copy: () => buildInspectCopy(),
   });
-  const initial = { ...DialStore.getValues(panelId) };
+  if (fresh) current.initial = { ...DialStore.getValues(panelId) };
+  else DialStore.updateValues(panelId, current.values);
+  current.values = { ...DialStore.getValues(panelId) };
 
   const selectedBox = layer().querySelector<HTMLElement>('[data-kind="selected"]')!;
   const follow = () => place(selectedBox, el.isConnected ? el : null);
@@ -378,45 +410,58 @@ export function inspect(el: HTMLElement) {
   ro.observe(el);
   window.addEventListener('scroll', follow, true);
   window.addEventListener('resize', follow);
-  follow();
   // Every frame, so the ring keeps to the element through transforms and animations.
   let frame = 0;
   const track = () => { follow(); frame = requestAnimationFrame(track); };
   frame = requestAnimationFrame(track);
+  follow();
 
-  const unsubscribe = DialStore.subscribe(panelId, () => { if (current) { apply(current); follow(); } });
+  const unsubscribe = DialStore.subscribe(panelId, () => {
+    current.values = { ...DialStore.getValues(panelId) };
+    apply(current);
+    follow();
+    setState({});
+  });
   const unAction = DialStore.subscribeActions(panelId, (action) => {
     if (action === 'actions.close') closeInspector();
     else if (action === 'actions.reset') DialStore.resetValues(panelId);
     else if (action === 'actions.pick') startPicking();
+    else if (action === 'actions.discard') discardInspectorChanges();
   });
-  current = {
-    el, panelId, props, initial, saved, hadStyle, info,
+  session = {
+    el, panelId, edit: current,
     stop: () => {
       unsubscribe(); unAction(); ro.disconnect();
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', follow, true);
       window.removeEventListener('resize', follow);
       selectedBox.style.display = 'none';
+      DialStore.unregisterPanel(panelId);
     },
   };
-  session = current;
+  apply(current);
   DialStore.setPanelOpen(panelId, true);
-  setState({ selected: info });
+  setState({ selected: current.info });
 }
 
-/** Close the inspector panel and put the element back exactly as it was. */
+/** Deselect the element: its panel closes, and it keeps the changes it has. One with no changes goes back and is forgotten. */
 export function closeInspector() {
   const s = session;
   if (!s) return;
   session = null;
   s.stop();
-  for (const [css, own] of s.saved) {
-    if (own.value) s.el.style.setProperty(css, own.value, own.priority);
-    else s.el.style.removeProperty(css);
+  if (!changesOf(s.edit).length) {
+    restore(s.edit);
+    edits.delete(s.el);
   }
-  if (!s.hadStyle && !s.el.getAttribute('style')) s.el.removeAttribute('style');
-  DialStore.unregisterPanel(s.panelId);
+  setState({ selected: null });
+}
+
+/** Put every changed element back exactly as it was, and clear the batch. */
+export function discardInspectorChanges() {
+  closeInspector();
+  for (const edit of edits.values()) restore(edit);
+  edits.clear();
   setState({ selected: null });
 }
 

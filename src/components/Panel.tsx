@@ -19,9 +19,11 @@ interface PanelProps {
   toolbarExtra?: ReactNode;
   versions?: DialVersions;
   theme?: 'light' | 'dark' | 'system';
+  /** A count shown on the Copy button as a badge (the element inspector's changes). */
+  copyBadge?: number;
 }
 
-export function Panel({ panel, defaultOpen = true, inline = false, onOpenChange, variant = 'root', toolbarExtra, versions = 'thumbnails', theme }: PanelProps) {
+export function Panel({ panel, defaultOpen = true, inline = false, onOpenChange, variant = 'root', toolbarExtra, versions = 'thumbnails', theme, copyBadge }: PanelProps) {
   const [copied, setCopied] = useState(false);
   const copyTimeout = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => () => clearTimeout(copyTimeout.current), []);
@@ -90,6 +92,7 @@ export function Panel({ panel, defaultOpen = true, inline = false, onOpenChange,
       <motion.button
         className="dialkit-toolbar-add dialkit-toolbar-primary"
         data-wide={versions !== 'menu' ? 'true' : undefined}
+        data-badge={copyBadge ? 'true' : undefined}
         onClick={handleCopy}
         title="Copy parameters"
         whileTap={{ scale: versions !== 'menu' ? 0.98 : 0.9 }}
@@ -132,6 +135,7 @@ export function Panel({ panel, defaultOpen = true, inline = false, onOpenChange,
           </AnimatePresence>
         </span>
         {versions !== 'menu' && <span>{copied ? 'Copied' : 'Copy parameters'}</span>}
+        {copyBadge ? <span className="dialkit-copy-badge" aria-label={`${copyBadge} changes`}>{copyBadge}</span> : null}
       </motion.button>
 
       {toolbarExtra}
