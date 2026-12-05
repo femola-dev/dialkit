@@ -1,6 +1,6 @@
 {
   "name": "dialkit-inspector",
-  "version": "2.2.1-inspector.2",
+  "version": "2.2.1-inspector.3",
   "description": "Live controls for tuning interfaces in React, Solid, Svelte, Vue, and plain JavaScript",
   "type": "module",
   "sideEffects": false,

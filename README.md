@@ -1,34 +1,134 @@
-# DialKit
+# DialKit Inspector
 
-> This fork (github.com/femola-dev/dialkit) is published to npm as `dialkit-inspector`, because `dialkit` is taken. Wherever this README says `dialkit`, install and import `dialkit-inspector` instead; subpaths work the same way (`dialkit-inspector/vanilla`, `dialkit-inspector/solid`, and so on).
+![DialKit inspector tuning a live page, with the Copy parameters button showing a badge of 2 changes](https://raw.githubusercontent.com/femola-dev/dialkit/main/docs/images/inspector.webp)
 
-Live controls for tuning interfaces. Adjust values, compare versions, and edit animation timing in your running app.
+Point at any element on your running page, tune its size, spacing, shape, type and colour with live dials, change as many elements as you like, then copy every change as one prompt. Give that prompt to an agent and it can implement the whole batch in your codebase in one pass.
 
-Works with React, Solid, Svelte, Vue, and plain JavaScript. The vanilla adapter has no runtime dependencies.
+This is a fork of [DialKit](https://github.com/joshpuckett/dialkit) by [Josh Puckett](https://joshpuckett.me) (MIT). DialKit is a library for tuning values from code; this fork adds the element inspector and the batch copy. The library's own features (controls, panels, versions, timelines) work as before. See [Dials in code](#dials-in-code) and the [upstream reference](https://github.com/joshpuckett/dialkit/blob/main/docs/reference.md).
 
-<img src="https://joshpuckett.me/images/dialkit.png" alt="DialKit parameter panel" width="100%" />
+## Install
 
-[Quick start](#quick-start) · [Controls](#controls) · [Panel API](#panel-api) · [Timeline](#timeline) · [Reference](https://github.com/joshpuckett/dialkit/blob/main/docs/reference.md)
+```bash
+npm install dialkit-inspector motion
+```
 
-## Quick start
+The package is published as `dialkit-inspector` because `dialkit` is taken on npm. Import everything from `dialkit-inspector`.
 
-Install the adapter's dependencies in your existing app:
+## Element inspector
 
-| Adapter | Install | Import from |
-| --- | --- | --- |
-| [React](#react) | `npm install dialkit motion` | `dialkit` |
-| [Solid](#solid) | `npm install dialkit motion` | `dialkit/solid` |
-| [Svelte](#svelte) | `npm install dialkit` | `dialkit/svelte` |
-| [Vue](#vue) | `npm install dialkit motion motion-v` | `dialkit/vue` |
-| [Plain JavaScript](#plain-javascript) | `npm install dialkit` | `dialkit/vanilla` |
-
-Framework support: React 18+, Solid 1.6+, Svelte 5.8+, and Vue 3.3+. Mount one root to display all registered panels.
-
-### React
+The inspector is for React. Add `inspector` to the root:
 
 ```tsx
-import { DialRoot, useDialKit } from "dialkit";
-import "dialkit/styles.css";
+import { DialRoot } from "dialkit-inspector";
+import "dialkit-inspector/styles.css";
+
+export default function App() {
+  return (
+    <>
+      {/* your app */}
+      <DialRoot inspector />
+    </>
+  );
+}
+```
+
+Until you pick an element, the root shows only a select-element button, so the page stays clear.
+
+### How it works
+
+1. **Pick.** Press the select-element button, then hover the page. The element under the pointer gets a ring with its tag and size. Click it, or press Enter, to select it. Arrow Up and Arrow Down move to the parent and back.
+2. **Tune.** The element's dials appear, built from its computed styles:
+   - **Size:** width and height
+   - **Spacing:** padding and margin per side, and gap on flex and grid containers
+   - **Shape:** corner radius, border width and opacity
+   - **Type** (elements with text): size, weight, line height and letter spacing
+   - **Colour:** text, fill and border
+
+   Each change applies live, inline, and only to the properties you touched. Everything else keeps following your CSS.
+3. **Change more.** Pick another element and tune it too. Changes stack up: every element keeps its changes on the page, so you can adjust a heading, then a button, then a card.
+4. **Copy.** **Copy parameters** compiles every change into one prompt. Its badge counts the property changes so far.
+5. **Deselect or discard.** **Escape** (or **Close**) deselects the element and keeps its changes. **Discard all changes** puts every element back exactly as it was and clears the batch.
+
+| Control | What it does |
+| --- | --- |
+| **Copy parameters** | Copies one prompt covering every changed element. Badge: property changes so far. |
+| **Reset** | Puts the selected element's dials back to where it started. |
+| **Pick another** | Keeps picking, so the next click selects a different element. |
+| **Close** / **Escape** | Deselects the element. Its changes stay on the page and in the copy. |
+| **Discard all changes** | Restores every changed element and clears the batch. |
+
+Changes live in the page until you copy them and implement them, or discard them. Reloading the page clears them.
+
+### What the copy looks like
+
+Copy parameters writes a prompt like this to your clipboard:
+
+````markdown
+Update the styles of these 2 elements, picked and tuned with DialKit's inspector. Apply all of them in one pass:
+
+### 1. h1.v3-name
+
+- Element: `h1.v3-name`
+- Selector: `main.v3.v3-home > header.v3-hero > div.v3-hero-txt > h1.v3-name`
+- React component: `V3Home`
+- Text: "Oluwafemi Isaac"
+
+```css
+h1.v3-name {
+  color: #ff0000; /* was rgb(0, 0, 0) */
+}
+```
+
+### 2. span.v3-status-fill
+
+- Element: `span.v3-status-fill`
+- Selector: `div.v3-hero-txt > p.v3-bio > span.v3-status > span.v3-status-fill`
+- React component: `V3Home`
+- Text: "Currently Open to Work"
+
+```css
+span.v3-status-fill {
+  color: #0000ff; /* was rgb(0, 0, 0) */
+}
+```
+
+Make these the elements' styles in the codebase (their stylesheets or components, wherever these properties are set now), not inline styles. Keep everything else about them as it is.
+````
+
+Each section gives the element's tag and classes, a selector path, the React component that renders it, its text, and each changed CSS property with the value it started from. That's usually enough for an agent to find the right stylesheet or component.
+
+### Using the inspector from your own UI
+
+The same actions are exported:
+
+| Export | Purpose |
+| --- | --- |
+| `startPicking()` / `cancelPicking()` / `togglePicking()` | Start, stop or toggle picking |
+| `inspect(element)` | Select an element to tune |
+| `closeInspector()` | Deselect the element, keeping its changes |
+| `discardInspectorChanges()` | Restore every changed element and clear the batch |
+| `buildInspectCopy()` | Build the prompt for every change |
+| `InspectorStore` | Subscribe to `picking`, `selected` and `changes` |
+
+## Install and quick start
+
+| Framework | Install | Import from |
+| --- | --- | --- |
+| React | `npm install dialkit-inspector motion` | `dialkit-inspector` |
+| Solid | `npm install dialkit-inspector motion` | `dialkit-inspector/solid` |
+| Svelte | `npm install dialkit-inspector` | `dialkit-inspector/svelte` |
+| Vue | `npm install dialkit-inspector motion motion-v` | `dialkit-inspector/vue` |
+| Plain JavaScript | `npm install dialkit-inspector` | `dialkit-inspector/vanilla` |
+
+The inspector and batch copy are React only. The rest of the library works in every framework above.
+
+## Dials in code
+
+Define controls with an object. Keys become labels, and returned values keep the same nesting.
+
+```tsx
+import { DialRoot, useDialKit } from "dialkit-inspector";
+import "dialkit-inspector/styles.css";
 
 export default function App() {
   const values = useDialKit("Card", {
@@ -47,108 +147,10 @@ export default function App() {
 }
 ```
 
-In Next.js App Router, use DialKit in a client component.
-
-### Solid
-
-```tsx
-import { createDialKit, DialRoot } from "dialkit/solid";
-import "dialkit/styles.css";
-
-export default function App() {
-  const values = createDialKit("Card", { radius: [24, 0, 64] });
-
-  return (
-    <>
-      <div style={{ "border-radius": `${values().radius}px` }}>Card</div>
-      <DialRoot />
-    </>
-  );
-}
-```
-
-Read values through the returned accessor: `values().radius`.
-
-### Svelte
-
-```svelte
-<script>
-  import { createDialKit, DialRoot } from "dialkit/svelte";
-
-  const values = createDialKit("Card", { radius: [24, 0, 64] });
-</script>
-
-<div style:border-radius={`${values.radius}px`}>Card</div>
-<DialRoot />
-```
-
-Values are reactive properties. `DialRoot` injects the styles; no CSS import is needed.
-
-### Vue
-
-```vue
-<script setup>
-import { DialRoot, useDialKit } from "dialkit/vue";
-import "dialkit/styles.css";
-
-const values = useDialKit("Card", { radius: [24, 0, 64] });
-</script>
-
-<template>
-  <div :style="{ borderRadius: `${values.radius}px` }">Card</div>
-  <DialRoot />
-</template>
-```
-
-Values are a computed ref: use `values.value.radius` in script. Templates unwrap the ref automatically.
-
-### Plain JavaScript
-
-Add an element with `id="card"` to your page, then bind its styles:
-
-```js
-import { createDialKit, createDialRoot } from "dialkit/vanilla";
-import "dialkit/vanilla/styles.css";
-
-const card = document.querySelector("#card");
-const root = createDialRoot();
-const kit = createDialKit("Card", { radius: [24, 0, 64] });
-
-kit.subscribe(values => {
-  card.style.borderRadius = `${values.radius}px`;
-});
-```
-
-`subscribe` runs immediately and on panel changes. Read a snapshot with `kit.values` or `kit.getValues()`. Call `kit.destroy()` and `root.destroy()` when removing them from the page.
-
-**Without a bundler:** copy `dist/vanilla/browser.global.js` and `dist/vanilla/styles.css` from the package into your project:
-
-```html
-<link rel="stylesheet" href="./vendor/dialkit/styles.css">
-<div id="card">Card</div>
-<script src="./vendor/dialkit/browser.global.js"></script>
-<script>
-  const root = DialKit.createDialRoot();
-  const kit = DialKit.createDialKit("Card", { radius: [24, 0, 64] });
-  kit.subscribe(values => {
-    document.getElementById("card").style.borderRadius = values.radius + "px";
-  });
-</script>
-```
-
-The script and stylesheet work offline. A self-contained ES module is also available at `dist/vanilla/index.js`. Use one entry consistently so the root and controls share the same store.
-
-See the [plain HTML example](https://github.com/joshpuckett/dialkit/tree/main/examples/vanilla).
-
-## Controls
-
-Define controls with an object. Keys become labels; returned values keep the same nesting.
-
 | Control | Definition | Returned value |
 | --- | --- | --- |
 | Slider | `radius: [24, 0, 64]` | `number` |
 | Slider with step | `radius: [24, 0, 64, 2]` | `number` |
-| Inferred slider | `scale: 1.2` | `number` |
 | Toggle | `visible: true` | `boolean` |
 | Text | `title: "Hello"` | `string` |
 | Color | `accent: "#a78bfa"` | CSS color string |
@@ -160,194 +162,16 @@ Define controls with an object. Keys become labels; returned values keep the sam
 | Action | `replay: { type: "action" }` | Calls `onAction(path)` |
 | Folder | `shadow: { blur: [12, 0, 40] }` | Nested values |
 
-Slider tuples use `[default, min, max, step?]`. Add `_collapsed: true` inside a folder to start it closed. Folder metadata is omitted from returned values.
+Other things the library does: panels and their values can persist with `persist: true`, saved versions let you compare variations, and `DialTimeline` tunes animation clips. The layout options (`position`, `theme`, `mode`, `versions`) are on the root, and `DialRoot` is hidden in production builds unless you set `productionEnabled`.
 
-Spring and easing controls share an editor with **Easing**, **Time**, and **Physics** modes. Color controls accept hex, RGB, HSL, OKLCH, and Display P3. Image controls support local uploads up to 10 MB; files stay in the browser.
-
-See the [control reference](https://github.com/joshpuckett/dialkit/blob/main/docs/reference.md#controls) for configuration and editing details.
-
-## Panel API
-
-Each panel takes a name, a control config, and optional settings:
-
-```ts
-useDialKit(name, config, options);    // React and Vue
-createDialKit(name, config, options); // Solid, Svelte, and vanilla
-```
-
-| Option | Purpose |
-| --- | --- |
-| `id` | Share values across mounts using a stable panel ID |
-| `persist` | Save values and presets to browser storage; defaults to `false` |
-| `defaultCollapsed` | Override the root's initial open state; `true` starts this panel closed |
-| `onAction` | Receive the path of a clicked action, such as `"replay"` |
-| `shortcuts` | Assign shortcuts by control path |
-
-### Update values from code
-
-Use `useDialKitController` in React or Vue, or `createDialKitController` in Solid or Svelte. Vanilla's `createDialKit` already returns a controller.
-
-```tsx
-const dial = useDialKitController("Card", {
-  radius: [24, 0, 64],
-  shadow: { blur: [12, 0, 40] },
-});
-
-// In event handlers:
-dial.setValue("radius", 32);
-dial.setValues({ radius: 16, shadow: { blur: 8 } });
-dial.resetValues();
-dial.setOpen(false);
-```
-
-Read `dial.values` in React, Svelte, and vanilla; `dial.values()` in Solid; or `dial.values.value` in Vue. `getValues()` reads the latest snapshot, and `getOpen()` reads panel state. `resetValues()` restores the config defaults and clears the active preset.
-
-### Versions and persistence
-
-**Save version** captures your page, flies the capture into the panel as a thumbnail, and selects the new version. Any edits you've made go with the new version, and the version you were on keeps what it had. Otherwise edits stay with the selected version when you switch away; **V1** holds the editable base values. Click a thumbnail to switch versions, double-click its name to rename it, or hover it to delete. The grid button zooms the page out to every version; pick one to zoom back into it. **Copy** puts the current values and an instruction for applying them to your config on the clipboard.
-
-Captures are made in the browser with no dependencies and never leave it. WebGL canvases are supported; web fonts render with system fallbacks. For the classic version menu instead, set `versions="menu"` on the root (`createDialRoot({ versions: "menu" })` in vanilla). Timelines always use the menu. Behavior is the same across React, Solid, Svelte, Vue, and vanilla JavaScript.
-
-Use a stable `id` to retain values across unmounts. Add `persist: true` to retain them across page reloads:
-
-```tsx
-const values = useDialKit("Card", {
-  radius: [24, 0, 64],
-}, { id: "card", persist: true });
-```
-
-Persistence includes values, saved versions, their thumbnails, and the active version. It uses `localStorage` with the key `dialkit:card` in this example. Panel open state stays in memory and is not persisted. See [storage options](https://github.com/joshpuckett/dialkit/blob/main/docs/reference.md#persistence) for custom keys, session storage, and saving values without presets.
-
-## Panel layout
-
-```tsx
-<DialRoot position="top-right" theme="dark" />
-```
-
-Floating panels are draggable and collapse to an icon. Multiple registered panels appear as sections in one root. Set `mode="inline"` to fill a container in your layout:
-
-```tsx
-<aside style={{ width: 300 }}>
-  <DialRoot mode="inline" />
-</aside>
-```
-
-In vanilla, use `createDialRoot({ mode: "inline", target: container })`.
-
-| Setting | Default | Options |
-| --- | --- | --- |
-| `position` | `"top-right"` | `"top-right"`, `"top-left"`, `"bottom-right"`, `"bottom-left"` |
-| `theme` | `"system"` | `"system"`, `"light"`, `"dark"` |
-| `mode` | `"popover"` | `"popover"`, `"inline"` |
-| `versions` | `"thumbnails"` | `"thumbnails"`, `"menu"` |
-| `defaultOpen` | `true` | Initial root state; a panel's `defaultCollapsed` takes precedence |
-| `onOpenChange` | — | Callback for root open state; `@open-change` in Vue |
-
-Framework roots are hidden in production builds unless `productionEnabled` is set to `true`. Vanilla roots are enabled by default; set `productionEnabled: false` to hide them. This setting controls the editor UI, not the code consuming its values.
-
-## Element inspector (React)
-
-Tune any element on the page, not just the values you wired into a panel. Add `inspector` to the root:
-
-```tsx
-<DialRoot inspector />
-```
-
-With `inspector`, the root shows only a select-element button until an element is selected: the app's own panels are kept out of sight, so the element's dials are the only controls on screen. Press the button, then hover the page: the element under the pointer is outlined, with its tag, classes and size. Click to select it (or press Enter); ArrowUp and ArrowDown step to the parent and back. Picking stays on, so you can click another element to switch to it. Changes accumulate: every element you tune keeps its changes on the page, so you can change a heading, then a button, then a card, and send them all at once. The button again stops picking and keeps the selected element's panel open. Escape deselects the element (its changes stay), stops picking, and returns the root to just the select-element button.
-
-The selected element opens as an ordinary panel built from its computed styles:
-
-- **Size**: width and height
-- **Spacing**: padding and margin per side, and gap on flex and grid containers
-- **Shape**: corner radius, border width and opacity
-- **Type** (elements with text): size, weight, line height and letter spacing
-- **Colour**: text, fill and border
-
-Dials style the element live, inline and only for the properties you change, so everything else keeps following your CSS. **Copy parameters** compiles every change, across all the elements, into one prompt: each element with its selector, React component and text, and the CSS it changed (each value with the value it replaced). Paste it to an agent and it can apply the whole batch in one go. Its badge counts the property changes so far. **Reset** puts this element's dials back, **Pick another** selects a different element, **Close** deselects the element (its changes stay), and **Discard all changes** puts every element back exactly as it was and clears the batch.
-
-For your own UI, the same actions are exported: `startPicking()`, `cancelPicking()`, `inspect(element)`, `closeInspector()` (deselects, keeping changes), `discardInspectorChanges()` and `buildInspectCopy()` (the prompt), with `InspectorStore` to follow whether picking is on and how many changes there are.
-
-## Shortcuts
-
-Assign shortcuts to sliders and toggles through panel options:
-
-```tsx
-const values = useDialKit("Card", {
-  radius: [24, 0, 64],
-  visible: true,
-}, {
-  shortcuts: {
-    radius: { key: "r", mode: "fine" },
-    visible: { key: "v" },
-  },
-});
-```
-
-Hold **R** and scroll to adjust the radius; press **V** to toggle visibility. Sliders also support holding a key while dragging or moving the pointer, and scrolling without a key. Shortcuts pause while inputs, buttons, or keyboard controls have focus.
-
-Controls support keyboard navigation without assigned shortcuts. Tab to a slider and use arrow keys to adjust it, or press Enter to edit its number. See the [keyboard reference](https://github.com/joshpuckett/dialkit/blob/main/docs/reference.md#keyboard) for the full key map and shortcut options.
-
-## Timeline
-
-Define animation clips in code. Use the timeline dock to scrub, zoom, move, and resize them, or edit their values and curves.
-
-```tsx
-import { DialTimeline, useDialTimeline } from "dialkit";
-import "dialkit/styles.css";
-
-export default function App() {
-  const timeline = useDialTimeline("Card", {
-    enter: {
-      at: 0,
-      duration: 0.6,
-      from: { y: 24, opacity: 0 },
-      to: { y: 0, opacity: 1 },
-      transition: { type: "spring", bounce: 0.2 },
-    },
-  });
-
-  return (
-    <>
-      <div style={{
-        opacity: timeline.enter.current.opacity,
-        transform: `translateY(${timeline.enter.current.y}px)`,
-      }}>
-        Card
-      </div>
-      <DialTimeline />
-    </>
-  );
-}
-```
-
-Bind `clip.current` while tuning so your UI follows the playhead. Timelines support sequences, independent property tracks, groups, loops, presets, and persistence.
-
-| Adapter | Create a timeline | Read a clip |
-| --- | --- | --- |
-| React | `useDialTimeline` | `timeline.enter.current` |
-| Solid | `createDialTimeline` | `timeline().enter.current` |
-| Svelte | `createDialTimeline` | `timeline.enter.current` |
-| Vue | `useDialTimeline` | `timeline.value.enter.current` in script |
-| Vanilla | `createDialTimeline` | `timeline.values.enter.current` or `subscribe(callback)` |
-
-Mount `<DialTimeline />` once, or `createDialTimelineRoot()` in vanilla. The dock works independently of `DialRoot` and follows the same production visibility defaults. Use `play()`, `pause()`, `replay()`, and `seek(seconds)` to control playback.
-
-After tuning, use **Copy** to apply the settings to your production animation. Replace the sampled `current` bindings before removing the timeline; hiding the dock alone leaves them running. The [timeline guide](https://github.com/joshpuckett/dialkit/blob/main/docs/timeline.md) covers timing, interpolation, loops, and the dock API.
-
-## TypeScript and custom layouts
-
-Config and value types are exported from each adapter. Values are inferred from your config; use `satisfies DialConfig` when defining a config separately.
-
-Individual controls and `DialStore` are also exported for custom layouts. Vanilla controls use `mountSlider(host, props)` and similar functions, each returning `update(props)` and `destroy()`. See [custom layouts](https://github.com/joshpuckett/dialkit/blob/main/docs/reference.md#custom-layouts).
+For the full API, see the [upstream reference](https://github.com/joshpuckett/dialkit/blob/main/docs/reference.md), the [timeline guide](https://github.com/joshpuckett/dialkit/blob/main/docs/timeline.md), and the [plain HTML example](https://github.com/joshpuckett/dialkit/tree/main/examples/vanilla).
 
 ## Contributing
 
-- Open an issue before submitting a pull request, and reference it in the PR.
+- Open an issue before a pull request, and reference it in the PR.
 - Keep each PR focused on one feature or fix.
-- Add dependencies only when necessary, and explain why.
+- Run `npm run typecheck` and `npm run build` before submitting.
 
-Run `npm run typecheck` and `npm run build` before submitting changes.
+## License
 
-Created by [Josh Puckett](https://joshpuckett.me), author of [Interface Craft](https://interfacecraft.dev/).
-
-[MIT License](https://github.com/joshpuckett/dialkit/blob/main/LICENSE).
+[MIT](https://github.com/joshpuckett/dialkit/blob/main/LICENSE). Original DialKit by [Josh Puckett](https://joshpuckett.me), author of [Interface Craft](https://interfacecraft.dev/).
