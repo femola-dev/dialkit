@@ -9,7 +9,7 @@ This is a fork of [DialKit](https://github.com/joshpuckett/dialkit) by [Josh Puc
 ## Install
 
 ```bash
-npm install dialkit-inspector motion
+npm install dialkit-inspector
 ```
 
 The package is published as `dialkit-inspector` because `dialkit` is taken on npm. Import everything from `dialkit-inspector`.
@@ -114,10 +114,10 @@ The same actions are exported:
 
 | Framework | Install | Import from |
 | --- | --- | --- |
-| React | `npm install dialkit-inspector motion` | `dialkit-inspector` |
-| Solid | `npm install dialkit-inspector motion` | `dialkit-inspector/solid` |
+| React | `npm install dialkit-inspector` | `dialkit-inspector` |
+| Solid | `npm install dialkit-inspector` | `dialkit-inspector/solid` |
 | Svelte | `npm install dialkit-inspector` | `dialkit-inspector/svelte` |
-| Vue | `npm install dialkit-inspector motion motion-v` | `dialkit-inspector/vue` |
+| Vue | `npm install dialkit-inspector motion-v` | `dialkit-inspector/vue` |
 | Plain JavaScript | `npm install dialkit-inspector` | `dialkit-inspector/vanilla` |
 
 The inspector and batch copy are React only. The rest of the library works in every framework above.

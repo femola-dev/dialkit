@@ -1,6 +1,6 @@
 {
   "name": "dialkit-inspector",
-  "version": "2.2.1-inspector.3",
+  "version": "2.2.1-inspector.4",
   "description": "Live controls for tuning interfaces in React, Solid, Svelte, Vue, and plain JavaScript",
   "type": "module",
   "sideEffects": false,
@@ -80,7 +80,6 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.solid.json && tsc --noEmit -p tsconfig.vue.json && node scripts/gen-theme-css.js && svelte-check --tsconfig tsconfig.svelte.json"
   },
   "peerDependencies": {
-    "motion": ">=11.0.0",
     "motion-v": ">=2.0.0",
     "react": ">=18.0.0",
     "react-dom": ">=18.0.0",
@@ -106,10 +105,10 @@
     },
     "vue": {
       "optional": true
-    },
-    "motion": {
-      "optional": true
     }
+  },
+  "dependencies": {
+    "motion": "^12.0.0"
   },
   "devDependencies": {
     "@sveltejs/package": "^2.4.0",
